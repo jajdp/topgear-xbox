@@ -1,0 +1,55 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Top Gear 3000",
+  "wikidata": "Q1405093",
+  "system": "SNES",
+  "type": "port",
+  "original": {
+    "region": "USA",
+    "serial": "SNS-A3TE-USA",
+    "sha1": "058aadf1ee719cb9e0c7333e665797f990a6381d",
+    "crc32": "a20be998",
+    "size": 1048576
+  },
+  "project": "Top Gear PC for Xbox (UWP port)",
+  "status": "in-progress",
+  "targets": [
+    "Xbox Series"
+  ],
+  "toolchain": [
+    "LakeSnes",
+    "Sdl3"
+  ],
+  "approach": "UWP port of Top Gear PC, which has the three games rewritten in C; the console's picture and sound go through LakeSnes, and the rest, through SDL3.",
+  "started": "2026-12-31",
+  "maintainers": [
+    {
+      "name": "jajdp",
+      "link": "https://github.com/jajdp"
+    }
+  ],
+  "links": [
+    {
+      "label": "Original project",
+      "url": "https://github.com/thebradshaw/topgear-pc"
+    },
+    {
+      "label": "LakeSnes",
+      "url": "https://github.com/angelo-wf/LakeSnes"
+    }
+  ],
+  "help": [
+    "Play it with a controller and report how far it gets",
+    "Check the controller's rumble"
+  ],
+  "tags": [
+    "xbox",
+    "uwp",
+    "dev-mode",
+    "racing",
+    "widescreen",
+    "60fps",
+    "1080p"
+  ],
+  "notes": "This is a port: the PC game is Top Gear PC, by thebradshaw, and it has Top Gear, Top Gear 2 and Top Gear 3000. This repository has what the Xbox needs, as a recipe to build it, with no executables. On Series X and Series S it runs at 60 FPS at 1080p, in widescreen; the race moves 30 times a second. It was driven from a computer, with simulated controllers: the whole first system, two players at once, and the password, which is already filled in on coming back. Still to do: play it with a real controller and check the rumble."
+}

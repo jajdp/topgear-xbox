@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 — 2026-12-31
+
+*Top Gear 3000*, which 1.0.0 had not tried on a console, runs on both: its whole first system, and a race with two players.
+
+- **Its progress is kept.** The auto-save keeps the last password it gave, with your money and the parts of the car, and writes it in for you.
+  1.0.0 said that its saved game was lost on closing it. That was wrong: its cartridge has no saved game, only passwords.
+- Pausing it no longer shrinks the picture to 4:3.
+- Built for the PC with Visual C++, its race is no longer a black screen. On the console that did not happen.
+- The guide says how to start it, how to accelerate with **A**, how two people play it and how to go on another day.
+- The patch of SDL3 is now `patches/09-sdl3-uwp.patch`. It has not changed.
+
 ## 1.0.0 — 2026-12-31
 
 First release, on Top Gear PC 2.4.0.

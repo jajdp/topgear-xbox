@@ -46,7 +46,10 @@ Cada parche va encima del anterior.
 | `03-fast-forward.patch` | [El avance rápido](#el-avance-rápido), sin dibujar lo que no se enseña | Todos |
 | `04-console.patch` | Jugar sin nada más que un mando, menús para una tele y el contador de imágenes | La consola; el contador, también el PC |
 | `05-auto-save.patch` | El guardado automático de *Top Gear* da un país por alcanzado cuando el juego enseña su contraseña. Antes esperaba a que se corriera una carrera en él: quien ganaba el país anterior y apagaba justo entonces, lo perdía | Todos |
-| `06-sdl3-uwp.patch` | En SDL3: [el sonido al volver](#el-sonido-al-volver-de-la-pantalla-de-inicio), tres esperas que no tenían fin y ahora lo tienen, y el mando simulado, que usan las pruebas | Cualquier juego con SDL3 en la consola |
+| `06-top-gear-3000-dsp4.patch` | La carrera de *Top Gear 3000* [deja de ser una pantalla negra](#top-gear-3000) cuando se compila con Visual C++ | El PC |
+| `07-top-gear-3000-auto-save.patch` | El guardado automático conserva también [la contraseña de *Top Gear 3000*](#top-gear-3000) | Todos |
+| `08-top-gear-3000-pause.patch` | [La pausa de *Top Gear 3000*](#top-gear-3000) es tan ancha como la carrera | Todos |
+| `09-sdl3-uwp.patch` | En SDL3: [el sonido al volver](#el-sonido-al-volver-de-la-pantalla-de-inicio), tres esperas que no tenían fin y ahora lo tienen, y el mando simulado, que usan las pruebas | Cualquier juego con SDL3 en la consola |
 
 ## El avance rápido
 
@@ -54,7 +57,7 @@ Ejecutaba cuatro cuadros enteros por cada uno que enseñaba, los dibujaba todos,
 consola. Cuatro no caben en los 16,7 que hay, los atrasos se sumaban, y la imagen caía a **7,9 por segundo**.
 
 Dos tercios de ese tiempo se van en dibujar. Ahora los cuadros que nadie ve se ejecutan sin dibujarse, y un atraso no se recupera. El resultado:
-59,94 por segundo, a cuatro veces la velocidad, en las dos consolas.
+59,94 por segundo, a cuatro veces la velocidad, en las dos consolas. *Top Gear 3000* se queda [un poco por debajo](#cómo-va) en su presentación.
 
 No cambia nada más, y se comprobó con cuatro partidas grabadas, una de ellas de dos jugadores: la memoria y la última imagen son idénticas, y
 las 5.625 imágenes que sí se enseñan, también. Se puede repetir con la herramienta del propio autor: `tg_headless --draw-every 4`.
@@ -69,6 +72,18 @@ SDL3 no conoce ese aviso y da el altavoz por muerto: el juego seguía, en silenc
 
 **Es de SDL3, y no de este juego**: le puede pasar a cualquier otro en la consola.
 
+## Top Gear 3000
+
+- **La carrera en negro.** Su cartucho lleva un chip más, el DSP-4, que calcula la carretera. El juego le lee los resultados byte a byte, y cada
+  lectura pasa al siguiente. Los dos bytes de un número se leían en la misma expresión, y C no dice cuál va primero: gcc y clang empiezan por el
+  bajo, y Visual C++, por el alto. Salían cambiados, y la carrera era una pantalla negra. Ahora cada lectura tiene su línea. En la consola no
+  pasaba, porque aquí el juego se compila con clang.
+- **La contraseña.** El cartucho no tiene memoria. Al llegar a cada sistema enseña una contraseña de 19 letras, que lleva la dificultad, el
+  dinero, las piezas de los dos coches y la carrera siguiente. Ahora cada una se añade a `password3.txt`, y **PASSWORD** se abre con la última
+  escrita y el cursor en **EXIT**. Si apagas el guardado automático, esa pantalla es la del cartucho.
+- **La pausa.** La imagen volvía a 4:3, porque solo las carreras se dibujan a lo ancho y la pausa no decía que estaba en una. Ahora lo dice, con
+  uno y con dos jugadores. De 602 imágenes de cinco partidas grabadas, solo cambian las de la pausa.
+
 ## Los mandos
 
 - La consola puede enseñar un mando que no tiene nadie en la mano. Por eso el jugador 1 no es el primero de la lista, sino **quien pulsa** en el
@@ -79,7 +94,7 @@ SDL3 no conoce ese aviso y da el altavoz por muerto: el juego seguía, en silenc
 
 ## Cómo va
 
-Medido el 2026-12-31, a 1920×1080:
+Medido el 2026-12-31, a 1920×1080. *Top Gear* y *Top Gear 2*:
 
 | | Xbox Series X | Xbox Series S |
 |---|---|---|
@@ -91,6 +106,18 @@ Medido el 2026-12-31, a 1920×1080:
 
 Los dos parones de la Series S son de la consola: el juego ya tiene la imagen hecha, y espera a que la pantalla la recoja. No vuelven a salir.
 
+*Top Gear 3000* cuesta un poco más. En su primer sistema entero, tres carreras y casi 12 minutos:
+
+| | Xbox Series X | Xbox Series S |
+|---|---|---|
+| Imágenes por segundo, una vez abierto | 59,94 | 59,94 |
+| La que más tarda | 17 ms | 17 ms |
+| Trabajo por imagen, de los 16,7 ms que hay | 8,5 ms de media, 12 la peor | 9,0 ms de media, 13 la peor |
+| Con el avance rápido, en una carrera | 59,94; 14,9 ms de trabajo | 59,84; 16,2 ms |
+| Con el avance rápido, en su presentación | De 58,5 a 59,1 | De 57,6 a 58,0 |
+
+Sus carreras se mueven 30 veces por segundo dentro de esas 60 imágenes, y su programa no da más. En el cartucho se movían 20.
+
 ## Lo que deja en la consola
 
 En `LocalState`, que enseña el **File explorer** del portal:
@@ -98,7 +125,7 @@ En `LocalState`, que enseña el **File explorer** del portal:
 | | |
 |---|---|
 | `settings.txt`, `launcher.txt` y `controls.txt` | Las opciones, el idioma y el juego del lanzador, y los botones, si los cambias |
-| `progress.txt` y `password2.txt` | Hasta dónde has llegado en *Top Gear*, y la última contraseña de *Top Gear 2* |
+| `progress.txt`, `password2.txt` y `password3.txt` | Hasta dónde has llegado en *Top Gear*, la última contraseña de *Top Gear 2*, y las de *Top Gear 3000*, una por renglón: vale la última |
 | `best-times.txt` y `ghosts*.bin` | Tus mejores tiempos, y las carreras que repite tu fantasma |
 | `arranque.txt` y `arranque-anterior.txt` | El arranque paso a paso, los mandos, y las caídas, con su sitio en el código. El último, y el de antes |
 | `ritmo.txt` y `ritmo-anterior.txt` | Cada 10 segundos, a cuántas imágenes por segundo iba y cuánto tardó la más larga |
@@ -116,12 +143,14 @@ Dos archivos de texto en `LocalState`. Sin ellos, todo está como tiene que esta
 
 ## Cómo se verificó
 
-**La receta.** Se siguió la guía desde una carpeta vacía, con la PowerShell que trae Windows, y el paquete que salió se instaló en una Series S:
-allí se abrió el lanzador y corrió el comienzo de una carrera, a 59,94. El programa es el mismo que se probó antes en las dos consolas: enlazado
-en el mismo orden, las 5.555 entradas de los mapas del enlazador tienen el mismo nombre y están en el mismo sitio.
+**La receta.** Se siguió la guía desde una carpeta vacía, con la PowerShell que trae Windows, y su paso 9 sobre una carpeta que tenía la 1.0.0.
+El paquete que salió se instaló en una Series S: allí se abrió el lanzador, y la primera carrera de *Top Gear 3000* corrió a 59,94. El programa es
+el mismo que se probó antes en las dos consolas: enlazado en el mismo orden, las 5.583 entradas de los mapas del enlazador tienen el mismo nombre y
+están en el mismo sitio.
 
-**El juego contra el cartucho**, en un PC, con las pruebas de su autor y nuestros cambios puestos: las 18 de *Top Gear*, las 25 de *Top Gear 2* y las
-tres sesiones largas. Pasan todas. Comparan la memoria y la imagen con las del cartucho.
+**El juego contra el cartucho**, en un PC, con las pruebas de su autor y nuestros cambios puestos: las 18 de *Top Gear*, las 25 de *Top Gear 2*, las 7
+de *Top Gear 3000*, tres de ellas nuevas, las de su contraseña, y las tres sesiones largas. Pasan las 53. Comparan la memoria y la imagen con las
+del cartucho.
 
 **En las consolas**, manejándolas desde un ordenador y con fotos de la pantalla:
 
@@ -134,20 +163,24 @@ tres sesiones largas. Pasan todas. Comparan la memoria y la imagen con las del c
 | Ganarlo y cerrar sin correr en el segundo: al volver, sale abierto y con su bandera | Series S |
 | El coche fantasma de los dos, y los mejores tiempos de *Top Gear*, al volver a abrirlo | Series S |
 | *Top Gear 2*: la contraseña de un país ganado, que al volver ya está escrita en **CONTINUE GAME** | Series S |
-| Dos jugadores, cada mando con su coche | *Top Gear*, Series S; *Top Gear 2*, Series X |
+| *Top Gear 3000*: el primer sistema entero, con sus tres carreras hasta la meta | Las dos |
+| *Top Gear 3000*: su contraseña, tecleada con el mando, guardada, y ya escrita al volver a abrirlo | Series S |
+| *Top Gear 3000*: la pausa, a lo ancho, y seguir con la carrera | Series S |
+| Dos jugadores, cada mando con su coche | *Top Gear*, Series S; *Top Gear 2*, Series X; *Top Gear 3000*, las dos |
 | El menú de opciones y el contador de imágenes | Las dos |
 | El avance rápido | Las dos |
 | Volver al lanzador y abrir el otro juego | Las dos |
-| Salir con el botón Xbox y volver, en un menú y en plena carrera: sigue donde estaba, con sonido | Series X |
+| Salir con el botón Xbox y volver, en un menú y en plena carrera: sigue donde estaba, con sonido | Series X; en una carrera de *Top Gear 3000*, las dos |
 | Cerrarlo y abrirlo: las opciones cambiadas siguen | Series S |
 | Un paquete más nuevo encima: se actualiza y conserva los ajustes | Las dos |
 | Un paquete sin ROM: se copia una con el portal, sin cerrar el juego, y **X** la encuentra | Series S |
 
-El ganador del primer país es un programa: corrió antes en un PC, con el mismo código, y la consola repitió cada pulsación. La contraseña de
-*Top Gear 2* se vio con una de las pruebas de su autor, que llega al final de un país sin correr sus cuatro carreras. El juego no guarda nada
-mientras repite una partida, así que los guardados se vieron con una compilación de prueba que sí lo hace.
+El ganador de ese primer país, y de ese primer sistema, es un programa: corrió antes en un PC, con el mismo código, y la consola repitió cada
+pulsación. La contraseña de *Top Gear 2* se vio con una de las pruebas de su autor, que llega al final de un país sin correr sus cuatro carreras.
+El juego no guarda nada mientras repite una partida, así que los guardados de los dos primeros se vieron con una compilación de prueba que sí lo hace.
 
 **El sonido** se grabó en tres carreras en la Series X: ni un corte.
 
-**Sin probar en la consola:** un mando de verdad, la vibración y *Top Gear 3000*. ⚠ En *Top Gear 3000*, la partida guardada se pierde al
-cerrarlo: el programa de su autor todavía no la escribe en un archivo.
+**Probado solo en un PC**, de *Top Gear 3000*: **1 PLAYER SPLIT**, **VS MODE** y el coche fantasma.
+
+**Sin probar:** un mando de verdad, la vibración y, en *Top Gear 3000*, cambiar de arma y los once sistemas que van después del primero.

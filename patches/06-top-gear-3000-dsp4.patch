@@ -1,0 +1,130 @@
+diff --git a/src/port/drive.c b/src/port/drive.c
+index d3e3c43..8426404 100644
+--- a/src/port/drive.c
++++ b/src/port/drive.c
+@@ -1156,7 +1156,10 @@ static void car_projected(uint16_t x, uint16_t a, uint16_t mask, bool reads_mpy)
+     // A 16-bit read of $2136: the high byte comes from $2137, which latches the counters
+     // and returns open bus, normally $2136's byte again (HDMA can leave another there).
+     uint16_t hi = 0x0858;
+-    if(reads_mpy) hi = (uint16_t) (tg_bus_read8(0x2136) | tg_bus_read8(0x2137) << 8);
++    if(reads_mpy) {
++      hi = tg_bus_read8(0x2136);
++      hi |= (uint16_t) (tg_bus_read8(0x2137) << 8);
++    }
+     ram16_set(0x001C, hi);
+     lo = mpy_lm();
+   }
+diff --git a/src/port3/bars.c b/src/port3/bars.c
+index 4458d4b..7489c4b 100644
+--- a/src/port3/bars.c
++++ b/src/port3/bars.c
+@@ -13,7 +13,13 @@ static void zs(const TgRegs* r, uint8_t o, uint16_t v) { ram16_set((uint16_t) (r
+ 
+ static uint32_t g_dr;
+ static void dput(uint16_t v) { tg_bus_write16(g_dr, v); }
+-static uint16_t dget(void) { return (uint16_t) (tg_bus_read8(g_dr) | tg_bus_read8(g_dr + 1) << 8); }
++// Low byte first, in two steps: C doesn't say which side of an | is read first, and each
++// read takes the chip's next byte.
++static uint16_t dget(void) {
++  uint8_t lo = tg_bus_read8(g_dr);
++  uint8_t hi = tg_bus_read8(g_dr + 1);
++  return (uint16_t) (lo | hi << 8);
++}
+ static void dwait(void) {
+   while(!(tg_bus_read8(g_dr + 0x4001) & 0x80)) {}  // BIT $C000
+ }
+diff --git a/src/port3/dsp_objects.c b/src/port3/dsp_objects.c
+index 9bcec69..930ee31 100644
+--- a/src/port3/dsp_objects.c
++++ b/src/port3/dsp_objects.c
+@@ -15,7 +15,13 @@ static void dp_set(const TgRegs* r, uint8_t o, uint16_t v) { ram16_set((uint16_t
+ static uint32_t g_dr;  // the chip's data register in the caller's data bank
+ 
+ static void dsp_put(uint16_t v) { tg_bus_write16(g_dr, v); }
+-static uint16_t dsp_get(void) { return (uint16_t) (tg_bus_read8(g_dr) | tg_bus_read8(g_dr + 1) << 8); }
++// Low byte first, in two steps: C doesn't say which side of an | is read first, and each
++// read takes the chip's next byte.
++static uint16_t dsp_get(void) {
++  uint8_t lo = tg_bus_read8(g_dr);
++  uint8_t hi = tg_bus_read8(g_dr + 1);
++  return (uint16_t) (lo | hi << 8);
++}
+ // The original waits for the chip's request bit (status bit 15) before reading.
+ static void dsp_wait(void) {
+   while(!(tg_bus_read8(g_dr + 0x4001) & 0x80)) {}
+diff --git a/src/port3/objects.c b/src/port3/objects.c
+index 9482780..1172522 100644
+--- a/src/port3/objects.c
++++ b/src/port3/objects.c
+@@ -24,7 +24,13 @@ static void fs(uint16_t y, uint16_t o, uint16_t v) { ram16_set((REC + o + y) & 0
+ 
+ // DSP-4 multiply.
+ static void dput(uint16_t v) { tg_bus_write16(0x308000, v); }
+-static uint16_t dget(void) { return (uint16_t) (tg_bus_read8(0x308000) | tg_bus_read8(0x308001) << 8); }
++// Low byte first, in two steps: C doesn't say which side of an | is read first, and each
++// read takes the chip's next byte.
++static uint16_t dget(void) {
++  uint8_t lo = tg_bus_read8(0x308000);
++  uint8_t hi = tg_bus_read8(0x308001);
++  return (uint16_t) (lo | hi << 8);
++}
+ static void mul(uint16_t a, uint16_t b) {
+   dput(0);
+   dput(a);
+diff --git a/src/port3/road.c b/src/port3/road.c
+index 8d8d2b0..efcbcd3 100644
+--- a/src/port3/road.c
++++ b/src/port3/road.c
+@@ -18,7 +18,13 @@ static uint16_t l7e(uint32_t a) { return tg_read16(a); }
+ static void l7e_set(uint32_t a, uint16_t v) { ram16_set((a - 0x7E0000) & 0x1FFFF, v); }
+ 
+ static void dput(uint16_t v) { tg_bus_write16(0x308000, v); }
+-static uint16_t dget(void) { return (uint16_t) (tg_bus_read8(0x308000) | tg_bus_read8(0x308001) << 8); }
++// Low byte first, in two steps: C doesn't say which side of an | is read first, and each
++// read takes the chip's next byte.
++static uint16_t dget(void) {
++  uint8_t lo = tg_bus_read8(0x308000);
++  uint8_t hi = tg_bus_read8(0x308001);
++  return (uint16_t) (lo | hi << 8);
++}
+ static void dwait(void) {
+   while(!(tg_bus_read8(0x30C001) & 0x80)) {}
+ }
+diff --git a/src/port3/scenery_loop.c b/src/port3/scenery_loop.c
+index ac8201d..fe27f96 100644
+--- a/src/port3/scenery_loop.c
++++ b/src/port3/scenery_loop.c
+@@ -55,7 +55,13 @@ static bool g_ghost_pass;  // the ghost car is still to be drawn in this pass
+ 
+ static uint32_t g_bank;
+ static void dput(uint16_t v) { tg_bus_write16(g_bank | 0x8000, v); }
+-static uint16_t dget(void) { return (uint16_t) (tg_bus_read8(g_bank | 0x8000) | tg_bus_read8(g_bank | 0x8001) << 8); }
++// Low byte first, in two steps: C doesn't say which side of an | is read first, and each
++// read takes the chip's next byte.
++static uint16_t dget(void) {
++  uint8_t lo = tg_bus_read8(g_bank | 0x8000);
++  uint8_t hi = tg_bus_read8(g_bank | 0x8001);
++  return (uint16_t) (lo | hi << 8);
++}
+ // LDA $C000 until bit 15.
+ static uint16_t dwait(void) {
+   for(;;) {
+diff --git a/src/port3/windows.c b/src/port3/windows.c
+index ce45dc4..5e297e0 100644
+--- a/src/port3/windows.c
++++ b/src/port3/windows.c
+@@ -18,7 +18,13 @@ static uint16_t l7e(uint32_t a) { return ram16((a - 0x7E0000) & 0x1FFFF); }
+ static void l7e_set(uint32_t a, uint16_t v) { ram16_set((a - 0x7E0000) & 0x1FFFF, v); }
+ 
+ static void dput(uint16_t v) { tg_bus_write16(0x308000, v); }
+-static uint16_t dget(void) { return (uint16_t) (tg_bus_read8(0x308000) | tg_bus_read8(0x308001) << 8); }
++// Low byte first, in two steps: C doesn't say which side of an | is read first, and each
++// read takes the chip's next byte.
++static uint16_t dget(void) {
++  uint8_t lo = tg_bus_read8(0x308000);
++  uint8_t hi = tg_bus_read8(0x308001);
++  return (uint16_t) (lo | hi << 8);
++}
+ // LDA $C000 until bit 15: what A holds after the wait.
+ static uint16_t dwait(void) {
+   for(;;) {

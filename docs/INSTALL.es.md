@@ -119,21 +119,28 @@ estás, e **Y** cambia el idioma entre inglés, portugués y español.
 | Acelerar | **Y** |
 | Frenar | **X** |
 | Nitro | **B** |
-| Bajar y subir de marcha | **LB** y **RB** |
-| Pausa, y aceptar en los menús de los juegos | **Menú** |
+| Bajar y subir de marcha. *Top Gear 3000* no tiene marchas: ahí cambian de arma | **LB** y **RB** |
+| Pausa, y aceptar en los menús de *Top Gear* y de *Top Gear 2* | **Menú** |
+| Aceptar en los menús de *Top Gear 3000* | **A** |
 | Las opciones, mientras juegas | **Vista** |
 | Avance rápido, para los menús y las esperas | Mantener la palanca derecha a la derecha |
 | Contador de imágenes | Pulsar la palanca derecha. Empieza encendido, arriba |
 | El SELECT de la Super Nintendo | Pulsar la palanca izquierda |
 
+- **Para empezar *Top Gear 3000*:** en su portada, **CHAMPIONSHIP**, **1 PLAYER FULL** y **RACE**. Después de la pista sale la tienda, con las
+  piezas del coche: **EXIT**, abajo del todo, te lleva a la carrera. Su presentación dura casi un minuto y no se puede saltar: pásala con el avance
+  rápido.
 - **Para acelerar con la A** en *Top Gear*: **OPTIONS**, **1 PLAYER** y, después del nombre y las marchas, en **CONTROL METHOD**, elige
-  **TYPE D**. Los juegos vienen como eran: cada botón está donde estaba en el mando de Super Nintendo, y allí se aceleraba con el de arriba.
+  **TYPE D**. En *Top Gear 3000*, antes de correr: en **CONTROL**, sube hasta **Accelerate**, pulsa la **A** y sal con **EXIT**.
+  Los juegos vienen como eran: cada botón está donde estaba en el mando de Super Nintendo, y allí se aceleraba con el de arriba.
 - **Dos jugadores:** en *Top Gear*, en **OPTIONS**, izquierda y derecha cambian **1 PLAYER** por **2 PLAYERS**. En *Top Gear 2* es lo mismo con
-  **1P GAME**, en la portada. El jugador 1 es quien pulsó en el lanzador, y el 2, el siguiente que pulse un botón.
+  **1P GAME**, en la portada. En *Top Gear 3000*, **CHAMPIONSHIP** y **2 PLAYERS**. El jugador 1 es quien pulsó en el lanzador, y el 2, el siguiente
+  que pulse un botón.
 - **Con un jugador, *Top Gear* parte la pantalla en dos**, con tu rival abajo, como en el cartucho. Para tenerla entera: **1J a pantalla
   completa** en el lanzador, o **Vista completa** en las opciones que abre el botón **Vista**.
 - **Los avances se guardan solos.** En *Top Gear*, los países a los que has llegado salen con su bandera y no piden contraseña. En
-  *Top Gear 2*, **CONTINUE GAME** ya trae escrita la última: se acepta con **A**.
+  *Top Gear 2*, **CONTINUE GAME** ya trae escrita la última: se acepta con **A**. En *Top Gear 3000* pasa lo mismo con **PASSWORD**, dentro de
+  **CHAMPIONSHIP**: se acepta con **A** y se sigue con **RACE**, con tu dinero y tus piezas.
 - **Salir con el botón Xbox:** el juego se para, y al volver sigue ahí. Si entretanto lo cierra la consola, se empieza por el lanzador, con
   tus avances, tus tiempos y tus ajustes, y sin la carrera que estabas corriendo.
 - **B no cierra el lanzador.** Se sale con el botón Xbox.
@@ -185,5 +192,6 @@ Instala `C:\tg\paquetes\TopGearXbox_0.9.0.0_x64-semilla.msix` como en el paso 7,
 | La consola rechaza el paquete, o lo instala y sigue siendo el de antes | La versión no ha subido: el paso 6 con un `-Version` más alto |
 | El juego está instalado, y al abrirlo no hace nada | No hay ningún perfil iniciado en la consola: pasa después de cada reinicio |
 | En una carrera, la **A** no hace nada | Se acelera con la **Y**: el [paso 8](#8-jugar) dice cómo cambiarlo |
+| En los menús de *Top Gear 3000*, **Menú** no hace nada | Ahí se acepta con la **A** |
 
 Lo que el juego cuenta de sí mismo está en `LocalState\arranque.txt`, y lo de la vez anterior, en `arranque-anterior.txt`.

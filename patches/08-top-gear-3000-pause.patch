@@ -1,0 +1,87 @@
+diff --git a/src/game.c b/src/game.c
+index 91fdc41..6cf4fee 100644
+--- a/src/game.c
++++ b/src/game.c
+@@ -36,7 +36,7 @@ TgGame* tg_game_create(const TgRom* rom) {
+   game->snes->ppu->hudLayer = tg3 ? 2 : 0;  // Top Gear 3000's HUD is on BG3
+   game->snes->ppu->winEdge = tg3 ? 1 : 0;   // and it borders the screen with its windows
+   game->snes->ppu->objGroundOrder = tg3;    // its objects carry their place in the list
+-  game->snes->ppu->hudLeft = tg3 ? 100 : 64;
++  game->snes->ppu->hudLeft = tg3 ? 90 : 64;
+   game->snes->ppu->hudRight = tg3 ? 152 : 160;
+   game->tg3 = tg3;
+   if(!snes_loadRom(game->snes, rom->data, (int) rom->size)) {
+diff --git a/src/port3/race_pace.c b/src/port3/race_pace.c
+index d355ee5..6ed03d9 100644
+--- a/src/port3/race_pace.c
++++ b/src/port3/race_pace.c
+@@ -81,3 +81,28 @@ void Tg3TopViewWait2P(TgRegs* r) {
+   tg_port_set_bank(k);
+   tg_port_leave((uint32_t) k << 16 | 0x8C3F);
+ }
++
++// The pause loops: between looks at the pads each pass waits for one more frame (LDA #$0001,
++// JSR $841E). No picture is built meanwhile and the race's last one stays, so these are race
++// frames too: without that, a wider picture went back to 4:3 for as long as the pause lasted.
++static void paused(TgRegs* r, uint16_t resume) {
++  uint16_t until = (uint16_t) (ram16(0x0024) + 1);
++  while(ram16(0x0024) != until) {
++    if(tg_port_wide_margin || tg_port_interp || tg_port_tall_road) tg_port_race_frame |= tg3_race_flags;
++    tg_port_wait();
++  }
++  r->a = until;
++  r->n = false;
++  r->z = r->c = true;  // CMP $0024
++  uint8_t k = tg_port_set_bank(0);
++  tg_port_set_bank(k);
++  tg_port_leave((uint32_t) k << 16 | resume);
++}
++
++// $02:8894, while it says PAUSED, and $02:88CD, while it says L+R TO QUIT.
++void Tg3PausedWait(TgRegs* r) { paused(r, 0x889A); }
++void Tg3PausedQuitWait(TgRegs* r) { paused(r, 0x88D3); }
++
++// $02:8EA9 and $02:8EF0: the same in the 2-player loop.
++void Tg3PausedWait2P(TgRegs* r) { paused(r, 0x8EAF); }
++void Tg3PausedQuitWait2P(TgRegs* r) { paused(r, 0x8EF6); }
+diff --git a/src/port3/registry.c b/src/port3/registry.c
+index e93133b..42f4b88 100644
+--- a/src/port3/registry.c
++++ b/src/port3/registry.c
+@@ -8,6 +8,10 @@ void Tg3ListRow(TgRegs* r);
+ void Tg3RacePace(TgRegs* r);
+ void Tg3RacePace2P(TgRegs* r);
+ void Tg3TopViewWait2P(TgRegs* r);
++void Tg3PausedWait(TgRegs* r);
++void Tg3PausedQuitWait(TgRegs* r);
++void Tg3PausedWait2P(TgRegs* r);
++void Tg3PausedQuitWait2P(TgRegs* r);
+ void Tg3TitleSprites(TgRegs* r);
+ void Tg3TitleChar(TgRegs* r);
+ void Tg3TitleLine(TgRegs* r);
+@@ -86,8 +90,12 @@ const TgPortFunc tg3_port_funcs[] = {
+   { 0x01FA8F, "PlayerRecord", Tg3PlayerRecord, TG_CALL_JSR, TG_MX_16, TG_MX_16, TG_DEAD_AXY_FLAGS },
+   { 0x01FBB1, "ObjectSegment", Tg3ObjectSegment, TG_CALL_JSR, TG_MX_16, TG_MX_16, 0 },
+   { 0x028653, "RacePace", Tg3RacePace, TG_CALL_NONE, TG_MX_16, TG_MX_ANY, 0, 0, TG_WAITS },
++  { 0x028894, "PausedWait", Tg3PausedWait, TG_CALL_NONE, TG_MX_16, TG_MX_ANY, 0, 0, TG_WAITS },
++  { 0x0288CD, "PausedQuitWait", Tg3PausedQuitWait, TG_CALL_NONE, TG_MX_16, TG_MX_ANY, 0, 0, TG_WAITS },
+   { 0x028C37, "TopViewWait2P", Tg3TopViewWait2P, TG_CALL_NONE, TG_MX_16, TG_MX_ANY, 0, 0, TG_WAITS },
+   { 0x028C48, "RacePace2P", Tg3RacePace2P, TG_CALL_NONE, TG_MX_16, TG_MX_ANY, 0, 0, TG_WAITS },
++  { 0x028EA9, "PausedWait2P", Tg3PausedWait2P, TG_CALL_NONE, TG_MX_16, TG_MX_ANY, 0, 0, TG_WAITS },
++  { 0x028EF0, "PausedQuitWait2P", Tg3PausedQuitWait2P, TG_CALL_NONE, TG_MX_16, TG_MX_ANY, 0, 0, TG_WAITS },
+   { 0x02A9B7, "CameraFollow", Tg3CameraFollow, TG_CALL_JSR, TG_MX_16, TG_MX_16, TG_DEAD_A | TG_DEAD_FLAGS },
+   { 0x02AA7B, "CameraFollowBottom", Tg3CameraFollowBottom, TG_CALL_JSR, TG_MX_16, TG_MX_16, TG_DEAD_A | TG_DEAD_FLAGS },
+   { 0x02AB9D, "Countdown", Tg3Countdown, TG_CALL_JSR, TG_MX_16, TG_MX_16, TG_DEAD_AXY_FLAGS },
+diff --git a/third_party/lakesnes/ppu_full.c b/third_party/lakesnes/ppu_full.c
+index b8ff6ff..4abf25f 100644
+--- a/third_party/lakesnes/ppu_full.c
++++ b/third_party/lakesnes/ppu_full.c
+@@ -78,7 +78,7 @@
+ #define RIVAL_SPEED_X 184   // ... and this column (its bar is above and left of it) ...
+ #define RIVAL_SPEED_TOP 3   // ... goes to this row of the rival's quarter
+ #define HUD_LEFT ppu->hudLeft    // widescreen: parts of the HUD centred left of this move left ...
+-#define HUD_RIGHT ppu->hudRight  // ... and from this one on, right (64 and 160; Top Gear 3000 100, 152)
++#define HUD_RIGHT ppu->hudRight  // ... and from this one on, right (64 and 160; Top Gear 3000 90, 152)
+ #define HUD_NEAR 8       // a small part this close under or over a side part, within its width, goes with it
+ #define HUD_GAP 6        // HUD pixels this close together are one part (a word, the map)
+ #define HUD_PARTS 4096

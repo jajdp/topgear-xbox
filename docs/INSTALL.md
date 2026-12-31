@@ -117,21 +117,27 @@ changes the language between English, Portuguese and Spanish.
 | Accelerate | **Y** |
 | Brake | **X** |
 | Nitro | **B** |
-| Gear down and up | **LB** and **RB** |
-| Pause, and accept in the games' own menus | **Menu** |
+| Gear down and up. *Top Gear 3000* has no gears: there they change weapon | **LB** and **RB** |
+| Pause, and accept in the menus of *Top Gear* and *Top Gear 2* | **Menu** |
+| Accept in the menus of *Top Gear 3000* | **A** |
 | The options, while you play | **View** |
 | Fast forward, for menus and waits | Hold the right stick to the right |
 | Frame counter | Click the right stick. It starts turned on, at the top |
 | The Super Nintendo's SELECT | Click the left stick |
 
-- **To accelerate with A** in *Top Gear*: **OPTIONS**, **1 PLAYER**, and after the name and the gears, in **CONTROL METHOD**, pick **TYPE D**.
+- **To start *Top Gear 3000*:** on its title, **CHAMPIONSHIP**, **1 PLAYER FULL** and **RACE**. After the track comes the shop, with the parts of the
+  car: **EXIT**, at the bottom, takes you to the race. Its opening lasts almost a minute and cannot be skipped: fast forward gets you through it.
+- **To accelerate with A** in *Top Gear*: **OPTIONS**, **1 PLAYER**, and after the name and the gears, in **CONTROL METHOD**, pick **TYPE D**. In
+  *Top Gear 3000*, before racing: in **CONTROL**, go up to **Accelerate**, press **A**, and leave with **EXIT**.
   The games come as they were: each button is where it was on the Super Nintendo's controller, and there one accelerated with the top one.
 - **Two players:** in *Top Gear*, in **OPTIONS**, left and right change **1 PLAYER** for **2 PLAYERS**. In *Top Gear 2* it is the same with
-  **1P GAME**, on the title. Player 1 is whoever pressed on the launcher, and player 2, the next one to press a button.
+  **1P GAME**, on the title. In *Top Gear 3000*, **CHAMPIONSHIP** and **2 PLAYERS**. Player 1 is whoever pressed on the launcher, and player 2,
+  the next one to press a button.
 - **A single player's *Top Gear* has the screen split in two**, with your rival below, as on the cartridge. To have all of it for you:
   **1P full view** on the launcher, or **Full-screen view** in the options that **View** opens.
 - **Your progress is kept by itself.** In *Top Gear*, the countries you have got to show their flag and ask for no password. In *Top Gear 2*,
-  **CONTINUE GAME** already has the last password in it: **A** accepts it.
+  **CONTINUE GAME** already has the last password in it: **A** accepts it. In *Top Gear 3000*, so does **PASSWORD**, in **CHAMPIONSHIP**: accept it
+  with **A** and go on with **RACE**, with your money and your parts.
 - **Going out with the Xbox button:** the game stops, and it goes on from there when you come back. If the console closes it meanwhile, it
   starts at the launcher, with your progress, your times and your settings, and without the race you were running.
 - **B does not close the launcher.** The way out is the Xbox button.
@@ -183,5 +189,6 @@ Install `C:\tg\paquetes\TopGearXbox_0.9.0.0_x64-semilla.msix` as in step 7, do n
 | The console rejects the package, or installs it and it is still the old one | The version did not go up: step 6 with a higher `-Version` |
 | The game is installed, and opening it does nothing | Nobody is signed in on the console: it happens after every restart |
 | In a race, **A** does nothing | It is **Y** that accelerates: [step 8](#8-play) says how to change it |
+| In the menus of *Top Gear 3000*, **Menu** does nothing | There it is **A** that accepts |
 
 What the game says about itself is in `LocalState\arranque.txt`, and what it said the time before, in `arranque-anterior.txt`.

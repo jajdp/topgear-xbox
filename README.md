@@ -7,15 +7,15 @@ How to take [Top Gear PC](https://github.com/thebradshaw/topgear-pc) 2.4.0, whic
 
 What the games do is C code built for the console, and the pictures, the tracks and the music come out of your own ROMs. The Super
 Nintendo's picture and sound chips are the ones of a small emulator that goes inside. It runs at 60 FPS at 1080p on both, in widescreen,
-with one or two players.
+with one or two players. *Top Gear 3000* shows 60 too, but its races move 30 times a second: its program goes no further.
 
 **To build it and install it: [docs/INSTALL.md](docs/INSTALL.md)**, from an empty folder to the game on the console.
 
 ## Which console this was tested on
 
-**An Xbox Series X and an Xbox Series S**, both in Developer Mode, driving them from a computer: the launcher, races of the first two games
-with one and with two players, the whole first country of *Top Gear*, what gets saved, the options, fast forward, and going out to Home and
-coming back. **Nobody has played it there with a real controller yet, and *Top Gear 3000* has not been tried.** What was tested and what was
+**An Xbox Series X and an Xbox Series S**, both in Developer Mode, driving them from a computer: the launcher, races of the three games
+with one and with two players, the whole first country of *Top Gear*, the whole first system of *Top Gear 3000*, what gets saved, the options,
+fast forward, and going out to Home and coming back. **Nobody has played it there with a real controller yet.** What was tested and what was
 not is in [how this was verified](docs/HOW-IT-WORKS.md#how-this-was-verified).
 
 If you play it, [say how it went here](https://github.com/jajdp/topgear-xbox/issues).
@@ -25,7 +25,7 @@ If you play it, [say how it went here](https://github.com/jajdp/topgear-xbox/iss
 | | |
 |---|---|
 | `tools/` | Three scripts that go from an empty folder to a signed package: they download, build and package, with everything in the exact version this was tested with. And the two they lean on |
-| `patches/` | What changes in the game, in five patches that go one on top of the other, and in SDL3, in another one. [Four of them are good for the PC too](docs/HOW-IT-WORKS.md#what-changes-patch-by-patch) |
+| `patches/` | What changes in the game, in eight patches that go one on top of the other, and in SDL3, in another one. [Seven of them are good for the PC too](docs/HOW-IT-WORKS.md#what-changes-patch-by-patch) |
 | `src/` | The way in for the console: what has the launcher and the game take turns in a single app |
 | `package/` | The manifest, and the settings it comes with. There is nothing to edit in it |
 | `docs/` | [The step-by-step](docs/INSTALL.md), [how it works](docs/HOW-IT-WORKS.md), [the exact versions](docs/DEPENDENCIES.md) and [the package's images](docs/ASSETS.md), in English and Spanish |
@@ -58,6 +58,9 @@ These are the things that cost time. The recipe already deals with all of them:
 | 7 | It installs, and does not open: `0x8027025B` | The C++ libraries go as a dependency, and not inside the package |
 | 8 | The package does not fit, though there is room | A first installation goes through a small part of the console. A minimal package goes in first, and the real one as an update |
 | 9 | You win a country in *Top Gear*, turn the console off, and on coming back it is not open | The game did not take it as reached until a race had been run there. Now it is saved as soon as its password is shown. **It is good for the PC too** |
+| 10 | *Top Gear 3000* does not remember how far you got | Its cartridge had no memory: it gave a password on reaching each system. Now the last one is kept, and comes already written. **It is good for the PC too** |
+| 11 | Pausing *Top Gear 3000* shrinks the picture to 4:3 | Only races are drawn wide, and the pause did not say it was in one. Now it does. **It is good for the PC too** |
+| 12 | The race of *Top Gear 3000* is a black screen, if it is built for the PC with Visual C++ | Its cartridge has one more chip, which is read byte by byte. Two reads went in one expression, and each compiler picks which goes first. Now each has its own line. The console never had this: here it is built with clang |
 
 [HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) has the detail.
 
@@ -74,7 +77,7 @@ of these pieces there would be no port at all.
 | **[SDL3-uwp](https://github.com/XboxEmulationHub/SDL3-uwp)** — SDL3 on the Xbox | **SternXD** and **worleydl**, of Xbox Emulation Hub | zlib |
 
 **The way in for the console, the changes, the Spanish, the scripts and this documentation** are by **Recompilaciones**, under the same
-license as the game, the [GNU GPL-3.0](LICENSE). What `patches/06-sdl3-uwp.patch` adds to SDL3 can also be used under SDL3's own.
+license as the game, the [GNU GPL-3.0](LICENSE). What `patches/09-sdl3-uwp.patch` adds to SDL3 can also be used under SDL3's own.
 
 None of these people made this version for the Xbox. If something fails on the console,
 [say so here](https://github.com/jajdp/topgear-xbox/issues), and not to them.

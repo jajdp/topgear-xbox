@@ -29,9 +29,10 @@ function Get-Proyecto([string]$nombre, [string]$destino, [string]$url, [string]$
 
 # La 2.4.0
 Get-Proyecto 'juego' $juego 'https://github.com/thebradshaw/topgear-pc' '64c69beeaec27b991161cbab71bfe5ea52881490' `
-    '01-fibers.patch', '02-spanish.patch', '03-fast-forward.patch', '04-console.patch', '05-auto-save.patch'
+    '01-fibers.patch', '02-spanish.patch', '03-fast-forward.patch', '04-console.patch', '05-auto-save.patch', `
+    '06-top-gear-3000-dsp4.patch', '07-top-gear-3000-auto-save.patch', '08-top-gear-3000-pause.patch'
 # La 3.4.16
-Get-Proyecto 'sdl3' $sdl 'https://github.com/XboxEmulationHub/SDL3-uwp' 'ddd5d4f99a26ac95d4620ccf489c07fcf5f08636' '06-sdl3-uwp.patch'
+Get-Proyecto 'sdl3' $sdl 'https://github.com/XboxEmulationHub/SDL3-uwp' 'ddd5d4f99a26ac95d4620ccf489c07fcf5f08636' '09-sdl3-uwp.patch'
 
 New-Item -ItemType Directory -Force $roms | Out-Null
 Write-Host "todo listo en $raiz. Tus ROM van en $roms." -ForegroundColor Green

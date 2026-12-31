@@ -21,8 +21,8 @@ por aquí.
 
 | | Líneas | Qué es | Licencia |
 |---|---|---|---|
-| De `patches/01-fibers.patch` a `05-auto-save.patch` | 243 quitadas, y 731 alrededor de las nuestras, en 17 archivos | De [Top Gear PC](https://github.com/thebradshaw/topgear-pc) y, en dos de esos archivos, de [LakeSnes](https://github.com/angelo-wf/LakeSnes). Los parches las necesitan para encontrar su sitio. De las 838 que añaden, algunas son esas mismas con un cambio | GPL-3.0; LakeSnes, MIT |
-| `patches/06-sdl3-uwp.patch` | 7 quitadas, y 72 alrededor de las nuestras, en 3 archivos | De [SDL3](https://github.com/libsdl-org/SDL) y de [SDL3-uwp](https://github.com/XboxEmulationHub/SDL3-uwp). Las 49 que añade son nuestras, y se pueden usar bajo la misma licencia | zlib |
+| De `patches/01-fibers.patch` a `08-top-gear-3000-pause.patch` | 261 quitadas, y 920 alrededor de las nuestras, en 32 archivos | De [Top Gear PC](https://github.com/thebradshaw/topgear-pc) y, en dos de esos archivos, de [LakeSnes](https://github.com/angelo-wf/LakeSnes). Los parches las necesitan para encontrar su sitio. De las 1.410 que añaden, algunas son esas mismas con un cambio; y en los dos últimos, unas pocas rutinas de *Top Gear 3000*, las de su contraseña y las de su pausa, están escritas en C a partir de lo que hace su cartucho, como el resto de ese programa | GPL-3.0; LakeSnes, MIT |
+| `patches/09-sdl3-uwp.patch` | 7 quitadas, y 72 alrededor de las nuestras, en 3 archivos | De [SDL3](https://github.com/libsdl-org/SDL) y de [SDL3-uwp](https://github.com/XboxEmulationHub/SDL3-uwp). Las 49 que añade son nuestras, y se pueden usar bajo la misma licencia | zlib |
 | `patches/LICENSE-LakeSnes.txt`, `patches/LICENSE-SDL3.txt` y `LICENSE` | 21, 18 y 674 | Las licencias de LakeSnes y de SDL3, y la GNU GPL-3.0, que es la de Top Gear PC y la de este repositorio | — |
 
 Lo demás es nuestro: `src/`, los guiones, el manifiesto y la documentación.

@@ -1,0 +1,687 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index acf9a65..396d080 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -60,6 +60,7 @@ add_library(tgcore STATIC
+   src/port3/starfield.c
+   src/port3/title_sprites.c
+   src/port3/title_text.c
++  src/port3/password.c
+   src/port3/race_pace.c
+   src/port3/ghost.c
+   src/port3/objects.c
+@@ -339,6 +340,18 @@ if(TG3_TEST_ROM)
+     --frames 14000 --input ${CMAKE_SOURCE_DIR}/tests/inputs/topgear3000/race_2p.txt
+     --expect-wram 2ad734a28654368e06868b62e81c8daa3ddaebe47bdcca66febb06fa7e3ba437
+     --expect-frame cfb13e439d4cb60321559be755405b86967482bc6e37615cdb861a1d2e8f21dc)
++  # A password typed one letter at a time and taken, on to the course it was given for.
++  add_test(NAME tg3_password COMMAND tg_headless --rom ${TG3_TEST_ROM} ${TG3_DSP_ARGS} --port verify
++    --frames 6150 --input ${CMAKE_SOURCE_DIR}/tests/inputs/topgear3000/password.txt
++    --expect-wram f591b2e0194020c1c3e6287518d74084b74039e6c10d45cfc3dd87e129db2165
++    --expect-frame 7f89f5d6810cc2979913c43b2b48fc1b19ef3c45dc780e7326b65e8c8a236a86)
++  # Auto-save: the same password kept when it's taken, and filled in and taken with one press.
++  add_test(NAME tg3_auto_save_keeps COMMAND tg_headless --rom ${TG3_TEST_ROM} ${TG3_DSP_ARGS} --port native --auto-save
++    --frames 5700 --input ${CMAKE_SOURCE_DIR}/tests/inputs/topgear3000/password.txt)
++  set_tests_properties(tg3_auto_save_keeps PROPERTIES PASS_REGULAR_EXPRESSION "auto-save password: CSY4LFR1MHPSB6R1V06")
++  add_test(NAME tg3_auto_save_fills COMMAND tg_headless --rom ${TG3_TEST_ROM} ${TG3_DSP_ARGS} --port native --auto-save
++    --password3 CSY4LFR1MHPSB6R1V06 --frames 3900 --watch-word 0444 --input ${CMAKE_SOURCE_DIR}/tests/inputs/topgear3000/auto_save.txt)
++  set_tests_properties(tg3_auto_save_fills PROPERTIES PASS_REGULAR_EXPRESSION "frame 3840 word 0444 = 0003")
+   find_package(Python3 COMPONENTS Interpreter QUIET)
+   if(Python3_FOUND)
+     add_test(NAME tg3_analog_steer COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/analog_steer_check.py
+diff --git a/README.md b/README.md
+index abe5ce7..39c6c0c 100644
+--- a/README.md
++++ b/README.md
+@@ -79,7 +79,7 @@ The first gamepad is player 1 and the second is player 2 (the options menu can s
+ | F9 | Full-screen view (Top Gear; the sequels' 1-player view is already full screen): in 1-player races your view fills the whole screen instead of sharing it with the computer's. The horizon stays low and the road flat, as in the original. Press F9 again for a tall road that fills more of the screen, again for the rival view (your view over the top three quarters and your computer rival's below it, with its speed and position), and again to turn it off (off by default; also `--full-view`, `--tall-road`, `--rival-view`). The same road height is used by side by side. In the options menu (Tab) you can put the map at the top or bottom left, and the speedometer and timer at the top or bottom right (`--map-top`, `--speed-bottom`) |
+ | F10 | Widescreen: races are drawn as wide as the window (up to 21:9), with the road, scenery and roadside objects carrying on past the original edges and the HUD moved out to the sides; menus get black borders. In a window it also switches the window between 16:9 and 4:3 (off by default; also `--wide`) |
+ | F12 | Side by side (Top Gear and Top Gear 2): in 2-player races with widescreen on, the two views sit next to each other, each the full height of the screen, instead of one above the other (off by default; also `--side-by-side`) |
+-| Shift+F1 | Auto-save (Top Gear and Top Gear 2; Top Gear 3000's cartridge saves the game itself): in Top Gear the countries you have reached at each skill level are remembered, and in Top Gear 2 your last password is, so you don't need passwords after restarting (off by default; also `--auto-save`). Kept in `progress.txt` and `password2.txt` in the settings folder |
++| Shift+F1 | Auto-save: in Top Gear the countries you have reached at each skill level are remembered, and in Top Gear 2 and 3000 your last password is, so you don't need passwords after restarting (off by default; also `--auto-save`). Kept in `progress.txt`, `password2.txt` and `password3.txt` in the settings folder |
+ | Tab menu | Keep music whole (Top Gear 2): in the original, sound effects take over voices of the music, which drop out until their next note. This runs a second copy of the sound chip that plays only the music and mixes the effects in from the real one, so the music plays on under them (off by default; also `--keep-music`) |
+ | Tab menu | Camera smoothing (all three games): on hilly tracks the horizon moves gently, by about half as much, instead of jumping a few rows at a time. Your car stays where it is; the road ahead is drawn a little taller or shorter to fit. In Top Gear it works in the full-screen view (most noticeable with the tall road); in Top Gear 2 and 3000, in 1-player races, with or without the tall road. Not available with `--original` (off by default; also `--smooth-camera`) |
+ | Tab menu | Analog steering (all three games): the car turns by as much as you turn the wheel or push a gamepad's left stick, instead of the original's all-or-nothing left and right. Pushed all the way, it steers exactly like the button. Not available with `--original` (off by default; also `--analog-steer`) |
+@@ -90,7 +90,7 @@ The first gamepad is player 1 and the second is player 2 (the options menu can s
+ 
+ Your choices for these keys are remembered between sessions in `settings.txt` next to `topgear.exe`.
+ 
+-**Portable:** everything the launcher and game write (`settings.txt`, `launcher.txt`, `progress.txt`, `password2.txt`, ghosts, `best-times.txt`, `controls.txt`, `wheel.txt`, `recordings/`) stays in the game folder, so the folder can be copied to another PC or a USB stick as is. ROMs inside the folder are remembered by relative path. Files an older version left in `%APPDATA%\topgear-pc\Top Gear` are moved over the first time. Only if the game folder can't be written to (for example under Program Files) does it fall back to that AppData folder.
++**Portable:** everything the launcher and game write (`settings.txt`, `launcher.txt`, `progress.txt`, `password2.txt`, `password3.txt`, ghosts, `best-times.txt`, `controls.txt`, `wheel.txt`, `recordings/`) stays in the game folder, so the folder can be copied to another PC or a USB stick as is. ROMs inside the folder are remembered by relative path. Files an older version left in `%APPDATA%\topgear-pc\Top Gear` are moved over the first time. Only if the game folder can't be written to (for example under Program Files) does it fall back to that AppData folder.
+ 
+ ### Racing wheel (experimental)
+ 
+diff --git a/src/launcher.c b/src/launcher.c
+index 322556b..cfe11e4 100644
+--- a/src/launcher.c
++++ b/src/launcher.c
+@@ -168,8 +168,8 @@ static bool gameReady(int g) {
+ 
+ // Which options each game supports: all of them in Top Gear. Top Gear 2 has no full-screen
+ // view (its tall road is an option of its own, which Top Gear has in the full view) and Top
+-// Gear 3000 only the display options, widescreen, tall road, smooth motion, the ghost car
+-// rumble and infinite fuel; high frame rate is Top Gear's only (Chris: smooth motion and VSync are enough),
++// Gear 3000 only the display options, widescreen, tall road, smooth motion, the ghost car,
++// auto-save, rumble and infinite fuel; high frame rate is Top Gear's only (Chris: smooth motion and VSync are enough),
+ // and keeping the music whole is Top Gear 2's.
+ static bool optionShown(int i) {
+   if(TG_CONSOLE && (i == O_FULLSCREEN || i == O_VSYNC || i == O_HIGHFPS || i == O_WHEEL)) return false;
+@@ -178,7 +178,7 @@ static bool optionShown(int i) {
+   if(i == O_TALL) return L.game != TG_GAME_TOPGEAR;
+   if(i == O_BEST) return L.game == TG_GAME_TOPGEAR;  // the sequels show no record before a race
+   if(L.game == TG_GAME_TOPGEAR2) return i != O_FULLVIEW && i != O_MAP && i != O_SPEED && i != O_HIGHFPS;
+-  if(L.game == TG_GAME_TOPGEAR3000) return i <= O_COLOUR || i == O_WIDE || i == O_TALL || i == O_SMOOTH || i == O_GHOST || i == O_RUMBLE || i == O_FUEL;
++  if(L.game == TG_GAME_TOPGEAR3000) return i <= O_COLOUR || i == O_WIDE || i == O_TALL || i == O_SMOOTH || i == O_GHOST || i == O_AUTOSAVE || i == O_RUMBLE || i == O_FUEL;
+   return true;
+ }
+ 
+diff --git a/src/main.c b/src/main.c
+index 9457917..d4150be 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -79,7 +79,7 @@ static struct {
+   bool plain;  // no Top Gear 1 extras: --original, or Top Gear 2 / 3000 (not there yet)
+   bool smoothOk;  // smooth motion: the C port runs the race
+   bool highFpsOk;  // high frame rate: Top Gear only (Chris dropped it for 2 and 3000: VSync and smooth motion are enough)
+-  bool extrasOk;  // auto-save, side by side (TG1, TG2 so far)
++  bool extrasOk;  // side by side (TG1, TG2 so far)
+   bool ghostOk;  // the ghost car: the C ports
+   bool wideOk;  // widescreen works: the C ports (not with --original)
+   bool smooth;  // enhancement: race logic every frame instead of every third (F6, --smooth)
+@@ -118,6 +118,7 @@ static struct {
+   uint8_t saved[3];  // the countries open at each skill level, as saved
+   char progressPath[2400];
+   char password2Path[2400];  // Top Gear 2 auto-save: the last country's password
++  char password3Path[2400];  // Top Gear 3000 auto-save: the passwords it gave, the last one at the end
+   char settingsPath[2400];  // the options, remembered between sessions
+   int lang;  // the options menu's language: LANG_EN or LANG_ES (it isn't in Portuguese yet)
+   int recordedWide;
+@@ -644,6 +645,33 @@ static void loadPassword2(void) {
+   SDL_free(text);
+ }
+ 
++// Top Gear 3000: every password it gave, one a line, so that an earlier championship isn't lost.
++static void savePassword3(void) {
++  FILE* f = app.password3Path[0] ? fopen(app.password3Path, "a") : NULL;
++  if(f == NULL) return;
++  fprintf(f, "%s\n", tg3_saved_password);
++  fclose(f);
++}
++
++// The last line with a password is the one that counts. Spaces are allowed, as the game shows it.
++static void loadPassword3(void) {
++  char* text = app.password3Path[0] ? SDL_LoadFile(app.password3Path, NULL) : NULL;
++  if(text == NULL) return;
++  char word[64];
++  size_t n = 0;
++  for(const char* p = text;; p++) {
++    if(*p == 0 || *p == '\n') {
++      word[n] = 0;
++      n = 0;
++      if(tg3_password_ok(word)) memcpy(tg3_saved_password, word, sizeof tg3_saved_password);
++      if(*p == 0) break;
++    } else if(*p != ' ' && *p != '\r' && n < sizeof(word) - 1) {
++      word[n++] = (char) SDL_toupper(*p);
++    }
++  }
++  SDL_free(text);
++}
++
+ static void loadProgress(void) {
+   char* text = app.progressPath[0] ? SDL_LoadFile(app.progressPath, NULL) : NULL;
+   if(text == NULL) return;
+@@ -674,7 +702,7 @@ static void updateTitle(void) {
+   if(app.bestTimes && app.wideOk && app.gameId == TG_GAME_TOPGEAR) SDL_strlcat(title, T(", your best times"), sizeof(title));
+   if(app.infiniteFuel && app.wideOk) SDL_strlcat(title, T(", infinite fuel"), sizeof(title));
+   if(app.keepMusic && app.keepMusicOk) SDL_strlcat(title, T(", music kept whole"), sizeof(title));
+-  if(app.autoSave && app.extrasOk) SDL_strlcat(title, T(", auto-save"), sizeof(title));
++  if(app.autoSave && app.wideOk) SDL_strlcat(title, T(", auto-save"), sizeof(title));
+   if(app.highFps && app.highFpsOk) SDL_strlcat(title, T(", high frame rate"), sizeof(title));
+   SDL_SetWindowTitle(app.window, title);
+ }
+@@ -987,6 +1015,7 @@ static void runFrame(int samples) {
+   tg_game_set_analog_steer(app.game, 1, app.analog[1]);
+   tg_game_set_analog_steer(app.game, 2, app.analog[2]);
+   tg2_autosave = app.autoSave && !app.replaying && app.gameId == TG_GAME_TOPGEAR2 && !app.original;
++  tg3_autosave = app.autoSave && !app.replaying && app.gameId == TG_GAME_TOPGEAR3000 && !app.original;
+   if(app.record) {
+     if(reset) fprintf(app.record, "%u reset\n", app.frame);
+     if(app.smooth != app.recordedSmooth) {
+@@ -1079,6 +1108,10 @@ static void runFrame(int samples) {
+     tg2_password_changed = false;
+     savePassword2();
+   }
++  if(tg3_password_changed) {
++    tg3_password_changed = false;
++    savePassword3();
++  }
+   rumble();
+ 
+   if(samples < 0) return;  // fast forward: only the last frame of each step is seen and heard
+@@ -1718,10 +1751,12 @@ int main(int argc, char** argv) {
+     tg_data_path(app.settingsPath, sizeof(app.settingsPath), "settings.txt");
+     tg_data_path(app.progressPath, sizeof(app.progressPath), "progress.txt");
+     tg_data_path(app.password2Path, sizeof(app.password2Path), "password2.txt");
++    tg_data_path(app.password3Path, sizeof(app.password3Path), "password3.txt");
+     loadSettings();
+     loadLanguage();
+     loadProgress();
+     loadPassword2();
++    loadPassword3();
+   }
+   const char* romArg = NULL;
+   const char* replayPath = NULL;
+diff --git a/src/paths.h b/src/paths.h
+index 2f550d9..c12dfa9 100644
+--- a/src/paths.h
++++ b/src/paths.h
+@@ -1,6 +1,6 @@
+ // Where the launcher and the game keep their files (portable).
+ //
+-// Everything they write (settings.txt, launcher.txt, progress.txt, password2.txt, ghosts*.bin,
++// Everything they write (settings.txt, launcher.txt, progress.txt, password2.txt, password3.txt, ghosts*.bin,
+ // controls.txt, wheel.txt, recordings/) lives next to the executables, so the whole folder can be
+ // copied to another PC or a USB stick and keeps working. Only when that folder can't be written
+ // (say, under Program Files) do they fall back to the per-user folder older versions used
+diff --git a/src/port/port.h b/src/port/port.h
+index 714ac39..71be391 100644
+--- a/src/port/port.h
++++ b/src/port/port.h
+@@ -280,6 +280,13 @@ extern bool tg2_autosave;
+ extern uint8_t tg2_saved_password[TG2_PASSWORD_LETTERS];  // all zero: none yet
+ extern bool tg2_password_changed;
+ extern bool tg2_raced;  // a season race has run since power-on (race.c)
++// Top Gear 3000 auto-save (an enhancement, off by default): the last password shown or taken
++// is kept (port3/password.c), and the password screen opens with it filled in.
++#define TG3_PASSWORD_LETTERS 19
++extern bool tg3_autosave;
++extern char tg3_saved_password[TG3_PASSWORD_LETTERS + 1];  // empty: none yet
++extern bool tg3_password_changed;
++bool tg3_password_ok(const char* s);  // looks like one: 19 of the game's letters
+ void tg2_ghost_show(void);
+ extern bool tg2_sprite_ghost;
+ // Top Gear 2 high frame rate: the object being drawn (0: none), for matching it between
+diff --git a/src/port3/password.c b/src/port3/password.c
+new file mode 100644
+index 0000000..d3ed21b
+--- /dev/null
++++ b/src/port3/password.c
+@@ -0,0 +1,118 @@
++// Top Gear 3000: the passwords (bank $0A).
++//
++// The cartridge has no memory of its own: on reaching a new system the game shows a
++// password, 19 letters at $0D40 that hold the whole championship (the difficulty, both cars'
++// parts and money, the next race), and the title's PASSWORD screen takes it back.
++//
++// $0A:B612 draws the four rows of letters to pick from, as that screen opens. $0A:B43D draws
++// the letters typed so far ($80 of them), a space after every fourth, and puts the cursor
++// after them. $0A:BF76 turns both players' money back from the one word a password has for
++// it into digits: it runs once a password has just been shown, or typed and taken.
++//
++// Auto-save (an enhancement, off by default) keeps the last password shown or taken, and
++// opens the PASSWORD screen with it filled in and the cursor on EXIT, which takes it.
++
++#include <stddef.h>
++#include <string.h>
++
++#include "../port/port.h"
++
++static uint16_t z(const TgRegs* r, uint8_t o) { return ram16((uint16_t) (r->d + o)); }
++static void zs(const TgRegs* r, uint8_t o, uint16_t v) { ram16_set((uint16_t) (r->d + o), v); }
++
++#define TEXT 0x0D40
++
++bool tg3_autosave;
++char tg3_saved_password[TG3_PASSWORD_LETTERS + 1];
++bool tg3_password_changed;
++static bool g_opening;  // the PASSWORD screen has drawn its letters, but not yet what's typed
++
++// A password as the game writes them: 19 letters of its 32 (no vowels), and nothing after.
++bool tg3_password_ok(const char* s) {
++  for(int i = 0; i < TG3_PASSWORD_LETTERS; i++)
++    if(s[i] == 0 || strchr("BCDFGHJKLN?PQRSTVWXYZ0123456789M", s[i]) == NULL) return false;
++  return s[TG3_PASSWORD_LETTERS] == 0;
++}
++
++void Tg3PasswordKeys(TgRegs* r) {
++  static const struct { uint16_t text, site; } kRows[4] = {
++    { 0xC4F6, 0xB61C }, { 0xC515, 0xB628 }, { 0xC534, 0xB634 }, { 0xC553, 0xB640 } };
++  zs(r, 0x68, 0);
++  zs(r, 0x3C, 0x000D);
++  for(int i = 0; i < 4; i++) {
++    if(i > 0) zs(r, 0x3C, (uint16_t) (z(r, 0x3C) + 3));
++    r->a = kRows[i].text;
++    flags_nz16(r, r->a);
++    const TgPortFunc* fn = tg_port_find(0x0AB6AA);  // TitleLine
++    bool done = false;
++    if(fn != NULL) {
++      fn->fn(r);
++      done = !tg_port_take_declined();
++    }
++    if(!done) tg_call_jsr(r, 0xB6AA, (uint16_t) (kRows[i].site + 3), TG_MX_16);
++  }
++  g_opening = true;
++}
++
++static void put_char(TgRegs* r, uint8_t c, uint16_t site) {
++  r->a = c;
++  flags_nz16(r, c);
++  tg_call_jsr(r, 0xB83C, (uint16_t) (site + 3), TG_MX_16);
++}
++
++// $0A:B47C: a vowel among the first four letters: a word, not a password, so not in fours.
++static bool is_word(void) {
++  for(int i = 0; i < 4; i++) {
++    uint8_t c = g_ram[TEXT + i];
++    if(c == 'A' || c == 'E' || c == 'I' || c == 'O' || c == 'U') return true;
++  }
++  return false;
++}
++
++void Tg3PasswordLine(TgRegs* r) {
++  if(g_opening && tg3_autosave && tg3_saved_password[0] != 0) {
++    memcpy(&g_ram[TEXT], tg3_saved_password, TG3_PASSWORD_LETTERS);
++    zs(r, 0x80, TG3_PASSWORD_LETTERS);
++    ram16_set(0x0D88, 0x0064);  // where the cursor is going: EXIT
++    ram16_set(0x0D90, 0x0094);
++  }
++  g_opening = false;
++  zs(r, 0x3A, 2);
++  if(z(r, 0x80) != 0) {
++    zs(r, 0x48, 0);
++    uint16_t x = 0;
++    do {
++      put_char(r, g_ram[(uint16_t) (TEXT + x)], 0xB453);
++      zs(r, 0x48, (uint16_t) (z(r, 0x48) + 1));
++      if((z(r, 0x48) & 3) == 0 && !is_word()) put_char(r, 0x20, 0xB467);
++      x++;
++    } while(x != z(r, 0x80));
++  }
++  put_char(r, 0x20, 0xB473);
++  zs(r, 0x3A, (uint16_t) (z(r, 0x3A) - 1));
++  // $0A:B644: the cursor's sprite.
++  ram16_set(0x0678, (uint16_t) (z(r, 0x3A) << 3));
++  r->c = false;
++  r->a = adc16(r, (uint16_t) (z(r, 0x3C) << 3), 0x000F);
++  ram16_set(0x0778, r->a);
++}
++
++void Tg3PasswordTaken(TgRegs* r) {
++  static const struct { uint16_t money, site; } kPlayers[2] = { { 0x038E, 0xBF7B }, { 0x03BD, 0xBF8D } };
++  for(int p = 0; p < 2; p++) {
++    r->a = ram16(kPlayers[p].money);
++    flags_nz16(r, r->a);
++    zs(r, 0x42, r->a);
++    tg_call_jsr(r, 0xBFD0, (uint16_t) (kPlayers[p].site + 3), TG_MX_16);
++    ram16_set(kPlayers[p].money, z(r, 0x44));
++    r->a = z(r, 0x46);
++    ram16_set((uint16_t) (kPlayers[p].money + 2), r->a);
++  }
++  tg_call_jsr(r, 0xC03D, 0xBF9D, TG_MX_16);
++  char text[TG3_PASSWORD_LETTERS + 1];
++  memcpy(text, &g_ram[TEXT], sizeof text);
++  if(tg3_autosave && tg3_password_ok(text) && strcmp(text, tg3_saved_password) != 0) {
++    memcpy(tg3_saved_password, text, sizeof text);
++    tg3_password_changed = true;
++  }
++}
+diff --git a/src/port3/registry.c b/src/port3/registry.c
+index 3d0163b..e93133b 100644
+--- a/src/port3/registry.c
++++ b/src/port3/registry.c
+@@ -12,6 +12,9 @@ void Tg3TitleSprites(TgRegs* r);
+ void Tg3TitleChar(TgRegs* r);
+ void Tg3TitleLine(TgRegs* r);
+ void Tg3TitleClearObjects(TgRegs* r);
++void Tg3PasswordLine(TgRegs* r);
++void Tg3PasswordKeys(TgRegs* r);
++void Tg3PasswordTaken(TgRegs* r);
+ void Tg3TitleCursor(TgRegs* r);
+ void Tg3Starfield(TgRegs* r);
+ void Tg3SetupHeadings(TgRegs* r);
+@@ -126,7 +129,10 @@ const TgPortFunc tg3_port_funcs[] = {
+   { 0x0A8E1B, "TitleSprites", Tg3TitleSprites, TG_CALL_JSL, TG_MX_16, TG_MX_16, 0 },
+   { 0x0AA216, "TitleCursor", Tg3TitleCursor, TG_CALL_JSR, TG_MX_16, TG_MX_16, 0 },
+   { 0x0AA47E, "TitleClearObjects", Tg3TitleClearObjects, TG_CALL_JSR, TG_MX_16, TG_MX_16, 0 },
++  { 0x0AB43D, "PasswordLine", Tg3PasswordLine, TG_CALL_JSR, TG_MX_16, TG_MX_16, 0 },
++  { 0x0AB612, "PasswordKeys", Tg3PasswordKeys, TG_CALL_JSR, TG_MX_16, TG_MX_16, 0 },
+   { 0x0AB6AA, "TitleLine", Tg3TitleLine, TG_CALL_JSR, TG_MX_16, TG_MX_16, 0 },
+   { 0x0AB83C, "TitleChar", Tg3TitleChar, TG_CALL_JSR, TG_MX_A8_I16, TG_MX_ANY, 0 },
++  { 0x0ABF76, "PasswordTaken", Tg3PasswordTaken, TG_CALL_JSR, TG_MX_16, TG_MX_16, 0 },
+ };
+ const int tg3_port_func_count = sizeof(tg3_port_funcs) / sizeof(tg3_port_funcs[0]);
+diff --git a/tests/inputs/topgear3000/auto_save.txt b/tests/inputs/topgear3000/auto_save.txt
+new file mode 100644
+index 0000000..dde8d23
+--- /dev/null
++++ b/tests/inputs/topgear3000/auto_save.txt
+@@ -0,0 +1,24 @@
++# Top Gear 3000: the PASSWORD screen from the title menu, already filled in by --auto-save with the password
++# given by --password3: B takes it as it is, and RACE goes on to the course it was given for.
++3100 1 B
++3106 1 -
++3200 1 DOWN
++3206 1 -
++3230 1 DOWN
++3236 1 -
++3260 1 DOWN
++3266 1 -
++3290 1 DOWN
++3296 1 -
++3320 1 B
++3326 1 -
++3580 1 B
++3586 1 -
++3880 1 DOWN
++3886 1 -
++3920 1 DOWN
++3926 1 -
++3960 1 DOWN
++3966 1 -
++4000 1 B
++4006 1 -
+diff --git a/tests/inputs/topgear3000/password.txt b/tests/inputs/topgear3000/password.txt
+new file mode 100644
+index 0000000..9f782f1
+--- /dev/null
++++ b/tests/inputs/topgear3000/password.txt
+@@ -0,0 +1,271 @@
++# Top Gear 3000: the PASSWORD screen from the title menu: types CSY4LFR1MHPSB6R1V06, given by the
++# game on reaching the second system, one letter at a time, takes it with EXIT, and RACE goes on to that
++# system's first course.
++3100 1 B
++3106 1 -
++3200 1 DOWN
++3206 1 -
++3230 1 DOWN
++3236 1 -
++3260 1 DOWN
++3266 1 -
++3290 1 DOWN
++3296 1 -
++3320 1 B
++3326 1 -
++3580 1 RIGHT
++3586 1 -
++3594 1 RIGHT
++3600 1 -
++3608 1 B
++3614 1 -
++3622 1 DOWN
++3628 1 -
++3636 1 RIGHT
++3642 1 -
++3650 1 RIGHT
++3656 1 -
++3664 1 RIGHT
++3670 1 -
++3678 1 RIGHT
++3684 1 -
++3692 1 B
++3698 1 -
++3706 1 DOWN
++3712 1 -
++3720 1 LEFT
++3726 1 -
++3734 1 LEFT
++3740 1 -
++3748 1 LEFT
++3754 1 -
++3762 1 LEFT
++3768 1 -
++3776 1 LEFT
++3782 1 -
++3790 1 LEFT
++3796 1 -
++3804 1 B
++3810 1 -
++3818 1 RIGHT
++3824 1 -
++3832 1 RIGHT
++3838 1 -
++3846 1 RIGHT
++3852 1 -
++3860 1 RIGHT
++3866 1 -
++3874 1 RIGHT
++3880 1 -
++3888 1 RIGHT
++3894 1 -
++3902 1 B
++3908 1 -
++3916 1 UP
++3922 1 -
++3930 1 UP
++3936 1 -
++3944 1 RIGHT
++3950 1 -
++3958 1 RIGHT
++3964 1 -
++3972 1 RIGHT
++3978 1 -
++3986 1 RIGHT
++3992 1 -
++4000 1 RIGHT
++4006 1 -
++4014 1 B
++4020 1 -
++4028 1 LEFT
++4034 1 -
++4042 1 LEFT
++4048 1 -
++4056 1 LEFT
++4062 1 -
++4070 1 LEFT
++4076 1 -
++4084 1 LEFT
++4090 1 -
++4098 1 LEFT
++4104 1 -
++4112 1 B
++4118 1 -
++4126 1 DOWN
++4132 1 -
++4140 1 B
++4146 1 -
++4154 1 DOWN
++4160 1 -
++4168 1 LEFT
++4174 1 -
++4182 1 LEFT
++4188 1 -
++4196 1 B
++4202 1 -
++4210 1 UP
++4216 1 -
++4224 1 LEFT
++4230 1 -
++4238 1 LEFT
++4244 1 -
++4252 1 LEFT
++4258 1 -
++4266 1 B
++4272 1 -
++4280 1 UP
++4286 1 -
++4294 1 RIGHT
++4300 1 -
++4308 1 RIGHT
++4314 1 -
++4322 1 RIGHT
++4328 1 -
++4336 1 RIGHT
++4342 1 -
++4350 1 RIGHT
++4356 1 -
++4364 1 RIGHT
++4370 1 -
++4378 1 RIGHT
++4384 1 -
++4392 1 B
++4398 1 -
++4406 1 DOWN
++4412 1 -
++4420 1 LEFT
++4426 1 -
++4434 1 LEFT
++4440 1 -
++4448 1 LEFT
++4454 1 -
++4462 1 LEFT
++4468 1 -
++4476 1 B
++4482 1 -
++4490 1 RIGHT
++4496 1 -
++4504 1 RIGHT
++4510 1 -
++4518 1 RIGHT
++4524 1 -
++4532 1 B
++4538 1 -
++4546 1 UP
++4552 1 -
++4560 1 LEFT
++4566 1 -
++4574 1 LEFT
++4580 1 -
++4588 1 LEFT
++4594 1 -
++4602 1 LEFT
++4608 1 -
++4616 1 LEFT
++4622 1 -
++4630 1 B
++4636 1 -
++4644 1 DOWN
++4650 1 -
++4658 1 DOWN
++4664 1 -
++4672 1 RIGHT
++4678 1 -
++4686 1 RIGHT
++4692 1 -
++4700 1 RIGHT
++4706 1 -
++4714 1 RIGHT
++4720 1 -
++4728 1 RIGHT
++4734 1 -
++4742 1 RIGHT
++4748 1 -
++4756 1 RIGHT
++4762 1 -
++4770 1 B
++4776 1 -
++4784 1 UP
++4790 1 -
++4798 1 LEFT
++4804 1 -
++4812 1 LEFT
++4818 1 -
++4826 1 LEFT
++4832 1 -
++4840 1 B
++4846 1 -
++4854 1 DOWN
++4860 1 -
++4868 1 LEFT
++4874 1 -
++4882 1 LEFT
++4888 1 -
++4896 1 B
++4902 1 -
++4910 1 UP
++4916 1 -
++4924 1 RIGHT
++4930 1 -
++4938 1 RIGHT
++4944 1 -
++4952 1 RIGHT
++4958 1 -
++4966 1 RIGHT
++4972 1 -
++4980 1 RIGHT
++4986 1 -
++4994 1 RIGHT
++5000 1 -
++5008 1 B
++5014 1 -
++5022 1 DOWN
++5028 1 -
++5036 1 LEFT
++5042 1 -
++5050 1 LEFT
++5056 1 -
++5064 1 LEFT
++5070 1 -
++5078 1 LEFT
++5084 1 -
++5092 1 LEFT
++5098 1 -
++5106 1 LEFT
++5112 1 -
++5120 1 LEFT
++5126 1 -
++5134 1 B
++5140 1 -
++5148 1 RIGHT
++5154 1 -
++5162 1 RIGHT
++5168 1 -
++5176 1 RIGHT
++5182 1 -
++5190 1 RIGHT
++5196 1 -
++5204 1 RIGHT
++5210 1 -
++5218 1 RIGHT
++5224 1 -
++5232 1 B
++5238 1 -
++5246 1 RIGHT
++5252 1 -
++5260 1 RIGHT
++5266 1 -
++5274 1 RIGHT
++5280 1 -
++5288 1 RIGHT
++5294 1 -
++5328 1 B
++5334 1 -
++5628 1 DOWN
++5634 1 -
++5668 1 DOWN
++5674 1 -
++5708 1 DOWN
++5714 1 -
++5748 1 B
++5754 1 -
+diff --git a/tools/tg_headless.c b/tools/tg_headless.c
+index 1bdeed4..a56fdea 100644
+--- a/tools/tg_headless.c
++++ b/tools/tg_headless.c
+@@ -123,7 +123,14 @@ int main(int argc, char** argv) {
+     else if(strcmp(argv[i], "--frame-hashes") == 0 && next) frameHashes = argv[++i];
+     else if(strcmp(argv[i], "--ghosts") == 0 && next) ghostsPath = argv[++i];
+     else if(strcmp(argv[i], "--best-times") == 0 && next) bestPath = argv[++i];
+-    else if(strcmp(argv[i], "--auto-save") == 0) tg2_autosave = true;
++    else if(strcmp(argv[i], "--auto-save") == 0) tg2_autosave = tg3_autosave = true;
++    else if(strcmp(argv[i], "--password3") == 0 && next) {  // the kept password, its 19 letters
++      if(!tg3_password_ok(argv[++i])) {
++        fprintf(stderr, "--password3: not a Top Gear 3000 password\n");
++        return 2;
++      }
++      strcpy(tg3_saved_password, argv[i]);
++    }
+     else if(strcmp(argv[i], "--password2") == 0 && next) {  // the kept password, as 44 hex digits
+       const char* hex = argv[++i];
+       for(int k = 0; k < TG2_PASSWORD_LETTERS && hex[k * 2] && hex[k * 2 + 1]; k++) {
+@@ -359,6 +366,7 @@ int main(int argc, char** argv) {
+     for(int i = 0; i < TG2_PASSWORD_LETTERS; i++) printf(" %02x", tg2_saved_password[i]);
+     printf("\n");
+   }
++  if(tg3_password_changed) printf("auto-save password: %s\n", tg3_saved_password);
+   tg_game_destroy(game);
+   tg_input_script_free(&script);
+   tg_rom_free(&rom);
