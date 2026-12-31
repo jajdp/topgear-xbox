@@ -1,0 +1,825 @@
+diff --git a/src/lang_es.h b/src/lang_es.h
+index fca0398..59451ff 100644
+--- a/src/lang_es.h
++++ b/src/lang_es.h
+@@ -132,6 +132,20 @@ static const char* const kSpanish[][2] = {
+   {"English, Portuguese (Brazil) or Spanish. Left and right choose; the gamepad's Y button or the L key switches from anywhere.",
+    "Inglés, portugués de Brasil o español. Izquierda y derecha eligen; el botón Y del mando o la tecla L lo cambian desde cualquier sitio."},
+ 
++  // ...on a console
++  {"Search again", "Buscar otra vez"},
++  {"View button", "botón Vista"},
++  {"Your own unmodified dump of the USA cartridge (.sfc or .smc). It is copied from a computer to this app's LocalState folder, with the Device Portal.",
++   "Tu propia copia, sin modificar, del cartucho americano (.sfc o .smc). Se copia desde un PC a la carpeta LocalState de esta aplicación, con el Device Portal."},
++  {"Starts the game with these options. The View button opens the options menu while you play.",
++   "Empieza el juego con estas opciones. Mientras juegas, el botón Vista abre el menú de opciones."},
++  {"English, Portuguese (Brazil) or Spanish. Left and right choose; the Y button switches from anywhere.",
++   "Inglés, portugués de Brasil o español. Izquierda y derecha eligen; el botón Y lo cambia desde cualquier sitio."},
++  {"This game's ROM isn't there yet.", "Falta la ROM de este juego."},
++  {"Nothing new found.", "No hay nada nuevo."},
++  {"D-pad: choose   A: change   LB/RB: game   Menu: play   Y: language",
++   "Cruceta: elige   A: cambia   LB/RB: juego   Menú: juega   Y: idioma"},
++
+   // Notes at the bottom
+   {"%s ROM added: ready to play.", "ROM de %s añadida: ya se puede jugar."},
+   {"DSP-4 firmware added: Top Gear 3000 is ready.", "Firmware DSP-4 añadido: Top Gear 3000 está listo."},
+@@ -162,6 +176,7 @@ static const char* const kSpanish[][2] = {
+   {"Display filter", "Filtro"},
+   {"  Map", "  Mapa"},
+   {"  Speed and time", "  Velocidad y tiempo"},
++  {"FPS counter", "Contador de FPS"},
+   {"Fast forward", "Avance rápido"},
+   {"Racing wheel set-up...", "Ajustar el volante..."},
+   {"Swap gamepads", "Intercambiar mandos"},
+@@ -170,6 +185,10 @@ static const char* const kSpanish[][2] = {
+   {"Gamepad controls...", "Botones del mando..."},
+   {"Reset the game", "Reiniciar el juego"},
+   {"Quit", "Salir"},
++  {"Back to the launcher", "Volver al lanzador"},
++  {"D-pad: choose or change   A: change   B: close", "Cruceta: elige y cambia   A: cambia   B: cierra"},
++  {"D-pad: choose   A: change   B: back", "Cruceta: elige   A: cambia   B: vuelve"},
++  {"the right stick to the right", "el stick derecho a la derecha"},
+ 
+   // ...and their values
+   {"on", "sí"},
+diff --git a/src/launcher.c b/src/launcher.c
+index c2ff7fb..322556b 100644
+--- a/src/launcher.c
++++ b/src/launcher.c
+@@ -18,6 +18,7 @@
+ #include <SDL3/SDL.h>
+ #include <SDL3/SDL_main.h>
+ 
++#include "console.h"
+ #include "lang.h"
+ #include "launcher_start.h"
+ #include "launcher_start_pt.h"
+@@ -123,6 +124,7 @@ static struct {
+   SDL_Window* window;
+   SDL_Renderer* renderer;
+   SDL_Gamepad* pads[4];
++  SDL_JoystickID lastPad;  // the one whose button was pressed last
+   int value[O_COUNT];
+   char settingsPath[2400];
+   char launcherPath[2400];
+@@ -170,6 +172,7 @@ static bool gameReady(int g) {
+ // rumble and infinite fuel; high frame rate is Top Gear's only (Chris: smooth motion and VSync are enough),
+ // and keeping the music whole is Top Gear 2's.
+ static bool optionShown(int i) {
++  if(TG_CONSOLE && (i == O_FULLSCREEN || i == O_VSYNC || i == O_HIGHFPS || i == O_WHEEL)) return false;
+   if(i == O_MUSIC) return L.game == TG_GAME_TOPGEAR2;
+   if(i == O_WHEEL || i == O_ANALOG || i == O_CAMERA) return true;  // all three games
+   if(i == O_TALL) return L.game != TG_GAME_TOPGEAR;
+@@ -179,8 +182,12 @@ static bool optionShown(int i) {
+   return true;
+ }
+ 
++// The DSP-4 firmware has a place on the card in Top Gear 3000's page. On a console it doesn't:
++// the chip is built in, and a file put with the ROMs is still found.
++static bool dspShown(void) { return L.game == TG_GAME_TOPGEAR3000 && !TG_CONSOLE; }
++
+ static bool focusable(int f) {
+-  if(f == F_DSP) return L.game == TG_GAME_TOPGEAR3000;
++  if(f == F_DSP) return dspShown();
+   if(f >= F_OPTION0 && f < F_PLAY) return optionShown(f - F_OPTION0);
+   return true;
+ }
+@@ -415,12 +422,27 @@ static void findFiles(void) {
+     }
+     SDL_free(names);
+   }
++  const char* packed = SDL_GetStringProperty(SDL_GetGlobalProperties(), TG_PROP_ROMS, NULL);
++  if(packed) scanFolder(packed);
+   if(!L.romOk[L.game]) {
+     // Show a game that is ready, if any is.
+     for(int g = 0; g < NGAMES; g++) if(gameReady(g)) { L.game = g; break; }
+   }
+ }
+ 
++// A console has no file dialog: its files are copied in from a computer, and looked for again.
++static void searchAgain(void) {
++  int shown = L.game;
++  bool had = L.romOk[shown];
++  char msg[256];
++  findFiles();
++  L.game = shown;
++  snprintf(msg, sizeof(msg), T("%s ROM added: ready to play."), tg_games[shown].name);
++  if(had) note(true, "Nothing new found.");
++  else note(L.romOk[shown], L.romOk[shown] ? msg : "This game's ROM isn't there yet.");
++  if(L.romOk[shown]) L.focus = nextStep();
++}
++
+ static void SDLCALL onPicked(void* user, const char* const* files, int filter) {
+   (void) user;
+   (void) filter;
+@@ -434,6 +456,7 @@ static void SDLCALL onPicked(void* user, const char* const* files, int filter) {
+ }
+ 
+ static void chooseFile(bool dsp) {
++  if(TG_CONSOLE) { searchAgain(); return; }
+   if(L.dialogOpen) return;
+   static const SDL_DialogFileFilter romFilters[] = {{"SNES ROM", "sfc;smc"}, {"All files", "*"}};
+   static const SDL_DialogFileFilter dspFilters[] = {{"DSP-4 firmware", "bin;rom"}, {"All files", "*"}};
+@@ -446,12 +469,20 @@ static void chooseFile(bool dsp) {
+ 
+ static bool launch(void) {
+   if(!gameReady(L.game)) {
+-    note(false, "Choose this game's ROM first.");
++    note(false, TG_CONSOLE ? "This game's ROM isn't there yet." : "Choose this game's ROM first.");
+     L.focus = nextStep();
+     return false;
+   }
+   saveSettings();
+   saveLauncher();
++  if(TG_CONSOLE) {
++    // The platform's code takes it from here (see console.h).
++    SDL_PropertiesID props = SDL_GetGlobalProperties();
++    SDL_SetStringProperty(props, TG_PROP_ROM, L.romPath[L.game]);
++    SDL_SetStringProperty(props, TG_PROP_DSP, L.game == TG_GAME_TOPGEAR3000 && L.dspOk ? L.dspPath : NULL);
++    SDL_SetNumberProperty(props, TG_PROP_PAD, L.lastPad);
++    return true;
++  }
+   char exe[2400];
+   const char* base = SDL_GetBasePath();
+   snprintf(exe, sizeof(exe), "%s%s", base ? base : "", GAME_EXE);
+@@ -566,20 +597,24 @@ static void text(float x, float y, float scale, Rgb c, const char* s) {
+ 
+ static float textWidth(const char* s, float scale) { return (float) tg_letters(s) * 8 * scale; }
+ 
++// The bytes of the first perLine letters of s, cut back to the last space if more follow.
++static int lineBytes(const char* s, int perLine) {
++  int n = 0, count = 0, space = 0;
++  while(s[n] && count < perLine) {
++    n++;
++    while(((unsigned char) s[n] & 0xC0) == 0x80) n++;
++    count++;
++    if(s[n] == ' ') space = n;
++  }
++  return s[n] && s[n] != ' ' && space > 0 ? space : n;
++}
++
+ // Wrapped text within width; returns the height used.
+ static float wrapped(float x, float y, float w, float scale, Rgb c, const char* s) {
+   int perLine = (int) (w / (8 * scale));
+   float y0 = y;
+   while(*s) {
+-    // n: the bytes of the first perLine letters, cut back to the last space if more follow.
+-    int n = 0, count = 0, space = 0;
+-    while(s[n] && count < perLine) {
+-      n++;
+-      while(((unsigned char) s[n] & 0xC0) == 0x80) n++;
+-      count++;
+-      if(s[n] == ' ') space = n;
+-    }
+-    if(s[n] && s[n] != ' ' && space > 0) n = space;
++    int n = lineBytes(s, perLine);
+     char line[256];
+     snprintf(line, sizeof(line), "%.*s", n, s);
+     text(x, y, scale, c, line);
+@@ -590,6 +625,16 @@ static float wrapped(float x, float y, float w, float scale, Rgb c, const char*
+   return y - y0;
+ }
+ 
++// The same, in smaller letters if the usual ones would need more than the height h.
++static float fitted(float x, float y, float w, float h, Rgb c, const char* s) {
++  int lines = 0;
++  for(const char* p = s; *p; lines++) {
++    p += lineBytes(p, (int) (w / 16));
++    while(*p == ' ') p++;
++  }
++  return wrapped(x, y, w, lines * 22 > h ? 1.5f : 2, c, s);
++}
++
+ // Rows of the option list: a heading row before each group that has a shown option.
+ static bool groupHeading(int i) {
+   if(!optionShown(i)) return false;
+@@ -628,11 +673,11 @@ static const char* groupOf(int i) {
+ 
+ static float tabX(int g) { return LEFT_X + g * ((VIEW_W - 2 * LEFT_X + 12) / NGAMES); }
+ static float tabW(void) { return (VIEW_W - 2 * LEFT_X + 12) / NGAMES - 12; }
+-static float cardH(void) { return L.game == TG_GAME_TOPGEAR3000 ? 236.0f : 172.0f; }
++static float cardH(void) { return dspShown() ? 236.0f : 172.0f; }
+ // The file buttons: one across the card, or ROM and DSP-4 side by side for Top Gear 3000.
+ static SDL_FRect fileButton(int f) {
+   float y = CARD_Y + cardH() - 46;
+-  if(L.game != TG_GAME_TOPGEAR3000) return (SDL_FRect) {LEFT_X + 20, y, LEFT_W - 40, 32};
++  if(!dspShown()) return (SDL_FRect) {LEFT_X + 20, y, LEFT_W - 40, 32};
+   float w = (LEFT_W - 50) / 2;
+   return (SDL_FRect) {LEFT_X + 20 + (f == F_DSP ? w + 10 : 0), y, w, 32};
+ }
+@@ -895,24 +940,24 @@ static void draw(void) {
+   float cy = CARD_Y, ch = cardH();
+   panel(LEFT_X, cy, LEFT_W, ch, kPanel, 255);
+   fileLines(cy + 14, "GAME ROM", L.romPath[L.game], L.romOk[L.game], "Verified: USA cartridge", "Needed: your own dump");
+-  if(L.game == TG_GAME_TOPGEAR3000) {
++  if(dspShown()) {
+     fileLines(cy + 98, "DSP-4 FIRMWARE", L.dspPath, L.dspOk, "Verified: DSP-4 program", "Optional: built in");
+     button(fileButton(F_ROM), L.focus == F_ROM, L.dialogOpen && L.focus == F_ROM ? "Choosing..." : "ROM file");
+     button(fileButton(F_DSP), L.focus == F_DSP, L.dialogOpen && L.focus == F_DSP ? "Choosing..." : "DSP-4 file");
+   } else {
+-    button(fileButton(F_ROM), L.focus == F_ROM, L.dialogOpen ? "Choosing..." : L.romOk[L.game] ? "Change ROM" : "Choose ROM");
++    button(fileButton(F_ROM), L.focus == F_ROM, L.dialogOpen ? "Choosing..." : TG_CONSOLE ? "Search again" : L.romOk[L.game] ? "Change ROM" : "Choose ROM");
+   }
+ 
+   // Help for the focused item
+   float hy = cy + ch + 16, hh = PLAY_Y - 16 - hy;
+   panel(LEFT_X, hy, LEFT_W, hh, kPanel, 255);
+-  float tx = LEFT_X + 20, ty = hy + 18, bw = LEFT_W - 40;
++  float tx = LEFT_X + 20, ty = hy + 18, bw = LEFT_W - 40, bh = hy + hh - (ty + 34) - 8;
+   if(L.focus >= F_OPTION0 && L.focus < F_PLAY) {
+     const Option* o = &kOptions[L.focus - F_OPTION0];
+     text(tx, ty, 2, kAccent2, T(o->label));
+-    float h = wrapped(tx, ty + 34, bw, 2, kText, T(o->help));
++    float h = fitted(tx, ty + 34, bw, bh - 20, kText, T(o->help));
+     char hk[64];
+-    snprintf(hk, sizeof(hk), T("In game: %s"), T(o->hotkey));
++    snprintf(hk, sizeof(hk), T("In game: %s"), T(TG_CONSOLE ? "View button" : o->hotkey));
+     text(tx, ty + 34 + h + 10, 2, kDim, hk);
+   } else if(L.focus == F_TAB) {
+     text(tx, ty, 2, kAccent2, T("Choose a game"));
+@@ -924,23 +969,26 @@ static void draw(void) {
+     wrapped(tx, ty + 34 + NGAMES * 24 + 12, bw, 2, kText, T("Left and right switch games."));
+   } else if(L.focus == F_ROM) {
+     text(tx, ty, 2, kAccent2, T("Step 1: the ROM"));
+-    wrapped(tx, ty + 34, bw, 2, kText,
+-      T("Your own unmodified dump of the USA cartridge (.sfc or .smc). You can also drop any game's files on this window."));
++    fitted(tx, ty + 34, bw, bh, kText,
++      T(TG_CONSOLE ? "Your own unmodified dump of the USA cartridge (.sfc or .smc). It is copied from a computer to this app's LocalState folder, with the Device Portal."
++                   : "Your own unmodified dump of the USA cartridge (.sfc or .smc). You can also drop any game's files on this window."));
+   } else if(L.focus == F_DSP) {
+     text(tx, ty, 2, kAccent2, T("Optional: DSP-4 firmware"));
+-    wrapped(tx, ty + 34, bw, 2, kText,
++    fitted(tx, ty + 34, bw, bh, kText,
+       T("The cartridge's DSP-4 chip is built in. If you have its 8192-byte dump (dsp4.bin), the chip can run from it instead."));
+   } else if(L.focus == F_LANG) {
+     text(tx, ty, 2, kAccent2, T("Language"));
+-    wrapped(tx, ty + 34, bw, 2, kText,
+-      T("English, Portuguese (Brazil) or Spanish. Left and right choose; the gamepad's Y button or the L key switches from anywhere."));
++    fitted(tx, ty + 34, bw, bh, kText,
++      T(TG_CONSOLE ? "English, Portuguese (Brazil) or Spanish. Left and right choose; the Y button switches from anywhere."
++                   : "English, Portuguese (Brazil) or Spanish. Left and right choose; the gamepad's Y button or the L key switches from anywhere."));
+   } else if(gameReady(L.game)) {
+     text(tx, ty, 2, kAccent2, T("Ready"));
+-    wrapped(tx, ty + 34, bw, 2, kText,
+-      T("Starts the game with these options. Tab (or the gamepad's guide button) opens the options menu while you play."));
++    fitted(tx, ty + 34, bw, bh, kText,
++      T(TG_CONSOLE ? "Starts the game with these options. The View button opens the options menu while you play."
++                   : "Starts the game with these options. Tab (or the gamepad's guide button) opens the options menu while you play."));
+   } else {
+     text(tx, ty, 2, kAccent2, T("Not ready yet"));
+-    wrapped(tx, ty + 34, bw, 2, kText, T("Choose this game's ROM first."));
++    wrapped(tx, ty + 34, bw, 2, kText, T(TG_CONSOLE ? "This game's ROM isn't there yet." : "Choose this game's ROM first."));
+   }
+ 
+   // Play: a dark button with a thin orange edge, the word in the logo's style
+@@ -1010,7 +1058,8 @@ static void draw(void) {
+     text(LEFT_X, VIEW_H - 24, 2, L.messageGood ? kGood : kBad, L.message);
+   } else {
+     bool pad = L.pads[0] || L.pads[1] || L.pads[2] || L.pads[3];
+-    text(LEFT_X, VIEW_H - 24, 2, kFaint, T(pad ? "D-pad: choose   A: change   L/R: game   Start: play   B: quit"
++    text(LEFT_X, VIEW_H - 24, 2, kFaint, T(TG_CONSOLE ? "D-pad: choose   A: change   LB/RB: game   Menu: play   Y: language"
++                                                : pad ? "D-pad: choose   A: change   L/R: game   Start: play   B: quit"
+                                                 : "Arrows: choose   Enter: change   PgUp/PgDn: game   Space: play   Esc: quit"));
+   }
+ }
+@@ -1035,7 +1084,7 @@ static int hitTest(float x, float y, int* tab) {
+     }
+   }
+   if(inside(fileButton(F_ROM), x, y)) return F_ROM;
+-  if(L.game == TG_GAME_TOPGEAR3000 && inside(fileButton(F_DSP), x, y)) return F_DSP;
++  if(dspShown() && inside(fileButton(F_DSP), x, y)) return F_DSP;
+   if(x >= LEFT_X && x < LEFT_X + LEFT_W && y >= PLAY_Y && y < PLAY_Y + 80) return F_PLAY;
+   if(x >= LIST_X - 4 && x < LIST_X + LIST_W + 4 && y >= LIST_Y - 4 && y < LIST_Y + LIST_H + 4) {
+     for(int i = 0; i < O_COUNT; i++) {
+@@ -1096,6 +1145,7 @@ static void pollPadRepeat(void) {
+ int main(int argc, char** argv) {
+   (void) argc;
+   (void) argv;
++  SDL_zero(L);  // on a console it runs again after each game
+   SDL_SetAppMetadata("Top Gear Launcher", "0.1", "topgear-pc");
+   SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+   if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+@@ -1143,10 +1193,11 @@ int main(int argc, char** argv) {
+         case SDL_EVENT_GAMEPAD_REMOVED: closePad(e.gdevice.which); break;
+         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+           if(L.dialogOpen) break;
++          L.lastPad = e.gbutton.which;
+           switch(e.gbutton.button) {
+             case SDL_GAMEPAD_BUTTON_SOUTH: activate(1); break;
+             case SDL_GAMEPAD_BUTTON_START: L.focus = F_PLAY; activate(1); break;
+-            case SDL_GAMEPAD_BUTTON_EAST: running = false; break;
++            case SDL_GAMEPAD_BUTTON_EAST: if(!TG_CONSOLE) running = false; break;  // a console's apps are left with the guide
+             case SDL_GAMEPAD_BUTTON_NORTH: setLang(L.lang + 1); break;
+             case SDL_GAMEPAD_BUTTON_WEST: L.focus = F_ROM; activate(1); break;
+             case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: setGame(L.game - 1); break;
+@@ -1165,7 +1216,7 @@ int main(int argc, char** argv) {
+             case SDLK_1: case SDLK_2: case SDLK_3: setGame((int) (e.key.key - SDLK_1)); break;
+             case SDLK_RETURN: case SDLK_KP_ENTER: activate(1); break;
+             case SDLK_SPACE: L.focus = F_PLAY; activate(1); break;
+-            case SDLK_ESCAPE: running = false; break;
++            case SDLK_ESCAPE: if(!TG_CONSOLE) running = false; break;
+             case SDLK_L: setLang(L.lang + 1); break;
+           }
+           break;
+@@ -1226,6 +1277,9 @@ int main(int argc, char** argv) {
+     SDL_RenderPresent(L.renderer);
+   }
+   for(int i = 0; i < 4; i++) if(L.pads[i]) SDL_CloseGamepad(L.pads[i]);
++  for(int g = 0; g < TG_GAME_COUNT; g++) SDL_DestroyTexture(L.logo[g]);
++  for(int k = 0; k < LANG_COUNT; k++) if(k != LANG_ES) SDL_DestroyTexture(L.playWord[k]);  // Spanish shares Portuguese's
++  SDL_DestroyMutex(L.lock);
+   SDL_Quit();
+   return 0;
+ }
+diff --git a/src/launcher_lang.h b/src/launcher_lang.h
+index d213f15..2c4c107 100644
+--- a/src/launcher_lang.h
++++ b/src/launcher_lang.h
+@@ -128,6 +128,20 @@ static const char* const kPortuguese[][2] = {
+   {"English, Portuguese (Brazil) or Spanish. Left and right choose; the gamepad's Y button or the L key switches from anywhere.",
+    "Inglês, português (Brasil) ou espanhol. Esquerda e direita escolhem; o botão Y do controle ou a tecla L troca de qualquer lugar."},
+ 
++  // ...on a console
++  {"Search again", "Procurar de novo"},
++  {"View button", "botão Exibir"},
++  {"Your own unmodified dump of the USA cartridge (.sfc or .smc). It is copied from a computer to this app's LocalState folder, with the Device Portal.",
++   "Um dump seu, sem modificações, do cartucho americano (.sfc ou .smc). Copie-o de um PC para a pasta LocalState deste aplicativo, com o Device Portal."},
++  {"Starts the game with these options. The View button opens the options menu while you play.",
++   "Inicia o jogo com estas opções. O botão Exibir abre o menu de opções durante o jogo."},
++  {"English, Portuguese (Brazil) or Spanish. Left and right choose; the Y button switches from anywhere.",
++   "Inglês, português (Brasil) ou espanhol. Esquerda e direita escolhem; o botão Y troca de qualquer lugar."},
++  {"This game's ROM isn't there yet.", "Falta a ROM deste jogo."},
++  {"Nothing new found.", "Nada de novo encontrado."},
++  {"D-pad: choose   A: change   LB/RB: game   Menu: play   Y: language",
++   "D-pad: escolher   A: mudar   LB/RB: jogo   Menu: jogar   Y: idioma"},
++
+   // Notes at the bottom
+   {"%s ROM added: ready to play.", "ROM do %s adicionada: pronto para jogar."},
+   {"DSP-4 firmware added: Top Gear 3000 is ready.", "Firmware DSP-4 adicionado: o Top Gear 3000 está pronto."},
+diff --git a/src/main.c b/src/main.c
+index 527ba0e..7f2d217 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -10,6 +10,7 @@
+ #include <SDL3/SDL.h>
+ #include <SDL3/SDL_main.h>
+ 
++#include "console.h"
+ #include "coverage.h"
+ #include "game.h"
+ #include "input_script.h"
+@@ -87,6 +88,7 @@ static struct {
+   bool vsync;  // wait for the display's refresh before showing a picture (Tab menu, --no-vsync); on by default
+   bool vsyncNow;  // what the renderer was last set to
+   int fastSpeed;  // fast forward: frames run per frame of time while FAST is held (Tab menu)
++  bool fps;  // the pictures shown per second, at the top (Tab menu)
+   bool fullView;  // enhancement: 1-player races fill the whole screen (F9, --full-view)
+   bool recordedFullView;
+   bool tallRoad;  // full view with the road twice as tall, filling the screen (F9 again, --tall-road)
+@@ -229,8 +231,13 @@ static const char* kDefaultControls =
+   "B key Z\nA key X\nY key A\nX key S\nL key Q\nR key W\n"
+   "START key Return\nSTART key Keypad Enter\nSELECT key Right Shift\n"
+   "B pad a\nA pad b\nY pad x\nX pad y\nL pad leftshoulder\nR pad rightshoulder\n"
++#if TG_CONSOLE  // the View button opens the options menu, and the right stick is fast forward (padFast)
++  "START pad start\nSELECT pad leftstick\nUP pad dpup\nDOWN pad dpdown\nLEFT pad dpleft\nRIGHT pad dpright\n"
++  "FAST key Backspace\n";
++#else
+   "START pad start\nSELECT pad back\nUP pad dpup\nDOWN pad dpdown\nLEFT pad dpleft\nRIGHT pad dpright\n"
+   "FAST key Backspace\nFAST pad rightstick\n";
++#endif
+ 
+ static void parseControls(const char* text) {
+   bindingCount = 0;
+@@ -344,7 +351,25 @@ static uint16_t padButtons(SDL_Gamepad* pad) {
+ 
+ static bool isWheel(SDL_JoystickID id);
+ 
++// On a console every gamepad is opened, and takes the first free player's place when one of its
++// buttons is pressed: a console can list gamepads that nobody is holding.
++static void seatPad(SDL_JoystickID id) {
++  SDL_Gamepad* pad = SDL_GetGamepadFromID(id);
++  if(pad == NULL || pad == app.pads[0] || pad == app.pads[1]) return;
++  for(int i = 0; i < 2; i++) {
++    if(app.pads[i] == NULL) {
++      app.pads[i] = pad;
++      return;
++    }
++  }
++}
++
+ static void openPad(SDL_JoystickID id) {
++  if(TG_CONSOLE) {
++    // The one that chose Play in the launcher is player 1.
++    if(SDL_OpenGamepad(id) && id == (SDL_JoystickID) SDL_GetNumberProperty(SDL_GetGlobalProperties(), TG_PROP_PAD, 0)) seatPad(id);
++    return;
++  }
+   if(app.wheelOn && isWheel(id)) return;  // the wheel is read on its own (src/wheel.c)
+   for(int i = 0; i < 2; i++) {
+     if(app.pads[i] == NULL) {
+@@ -355,6 +380,8 @@ static void openPad(SDL_JoystickID id) {
+ }
+ 
+ static void closePad(SDL_JoystickID id) {
++  SDL_Gamepad* pad = TG_CONSOLE ? SDL_GetGamepadFromID(id) : NULL;
++  if(pad && pad != app.pads[0] && pad != app.pads[1]) SDL_CloseGamepad(pad);  // it had no player
+   for(int i = 0; i < 2; i++) {
+     if(app.pads[i] && SDL_GetGamepadID(app.pads[i]) == id) {
+       SDL_CloseGamepad(app.pads[i]);
+@@ -544,7 +571,7 @@ static const Setting kSettings[] = {
+   {"tall_road", &app.tallRoad}, {"tall_road2", &app.tallRoad2}, {"rival_view", &app.rivalView}, {"map_top", &app.mapTop}, {"camera_smoothing", &app.camSmooth}, {"speed_bottom", &app.speedBottom}, {"wide", &app.wide}, {"side_by_side", &app.sideBySide},
+   {"ghost", &app.ghost}, {"auto_save", &app.autoSave}, {"high_fps", &app.highFps}, {"tv_colour", &app.tvColour},
+   {"vsync", &app.vsync}, {"wheel", &app.wheelOn}, {"infinite_fuel", &app.infiniteFuel},
+-  {"analog_steer", &app.analogSteer}, {"best_times", &app.bestTimes},
++  {"analog_steer", &app.analogSteer}, {"best_times", &app.bestTimes}, {"fps", &app.fps},
+ };
+ 
+ static const int kFastSpeeds[] = {2, 3, 4, 6, 8};
+@@ -554,6 +581,7 @@ static int clampFastSpeed(int v) { return v < 2 ? 2 : v > 8 ? 8 : v; }
+ 
+ // The first key bound to FAST, for the Tab menu.
+ static const char* fastKeyName(void) {
++  if(TG_CONSOLE) return T("the right stick to the right");
+   for(int i = 0; i < bindingCount; i++) if(!bindings[i].pad && bindings[i].button == BTN_FAST) return SDL_GetKeyName((SDL_Keycode) bindings[i].code);
+   return "FAST";
+ }
+@@ -654,6 +682,29 @@ static void updateTitle(void) {
+ static bool menuOpen(void);
+ static void drawMenu(void);
+ 
++// The pictures shown per second, over the last half second.
++static void drawFps(int outW, int outH) {
++  static Uint64 since;
++  static int shown;
++  static char text[16];
++  Uint64 now = SDL_GetTicksNS();
++  shown++;
++  if(now - since >= 500000000) {
++    if(since) snprintf(text, sizeof(text), "%d FPS", (int) SDL_lround(shown * 1e9 / (double) (now - since)));
++    since = now;
++    shown = 0;
++  }
++  if(!app.fps) return;
++  float scale = SDL_max(1.0f, SDL_floorf(outH / 360.0f));
++  float x = SDL_floorf((outW / scale - tg_letters(text) * 8) / 2), y = 4;
++  SDL_SetRenderScale(app.renderer, scale, scale);
++  SDL_SetRenderDrawColor(app.renderer, 0, 0, 0, 255);
++  SDL_RenderDebugText(app.renderer, x + 1, y + 1, text);
++  SDL_SetRenderDrawColor(app.renderer, 120, 255, 120, 255);
++  SDL_RenderDebugText(app.renderer, x, y, text);
++  SDL_SetRenderScale(app.renderer, 1, 1);
++}
++
+ static void present(void) {
+   int outW, outH;
+   SDL_GetCurrentRenderOutputSize(app.renderer, &outW, &outH);
+@@ -711,6 +762,7 @@ static void present(void) {
+     SDL_SetRenderDrawBlendMode(app.renderer, SDL_BLENDMODE_NONE);
+   }
+   if(menuOpen()) drawMenu();
++  drawFps(outW, outH);
+   SDL_RenderPresent(app.renderer);
+ }
+ 
+@@ -1062,7 +1114,7 @@ static void runFrame(int samples) {
+ 
+ typedef enum {
+   MI_RESUME, MI_ASPECT, MI_FILTER, MI_INTEGER, MI_FULLSCREEN, MI_WIDE, MI_FULLVIEW, MI_MAPPOS, MI_SPEEDPOS, MI_CAMERA, MI_SIDE,
+-  MI_COLOUR, MI_VSYNC, MI_FAST, MI_SMOOTH, MI_HIGHFPS, MI_GHOST, MI_BEST, MI_FUEL, MI_AUTOSAVE, MI_RUMBLE, MI_MUSIC, MI_ANALOG, MI_WHEEL, MI_WHEELSET, MI_SWAP, MI_KEYS,
++  MI_COLOUR, MI_VSYNC, MI_FPS, MI_FAST, MI_SMOOTH, MI_HIGHFPS, MI_GHOST, MI_BEST, MI_FUEL, MI_AUTOSAVE, MI_RUMBLE, MI_MUSIC, MI_ANALOG, MI_WHEEL, MI_WHEELSET, MI_SWAP, MI_KEYS,
+   MI_KEYS2, MI_PADS, MI_RESET, MI_QUIT, MI_COUNT
+ } MenuItem;
+ 
+@@ -1075,6 +1127,8 @@ static struct {
+   int learn;   // wheel page: the item waiting for the wheel to move or a button, or -1
+   TgWheelInput learnFrom;  // the wheel when learning started
+   uint16_t wheelHeld;  // the wheel's SNES buttons last time, to move through the menu
++  int padHeld;  // the gamepads' direction last time (menuPadDirection), and when it moves again
++  Uint64 padAgain;
+ } menu = {false, 0, 0, -1, false, -1};
+ 
+ // The racing wheel page.
+@@ -1085,6 +1139,7 @@ enum {
+ // The pointer is no use to the game, so fullscreen hides it and keeps it inside the
+ // window (it can't wander onto another monitor). In a window it stays visible and free.
+ static void applyFullscreen(void) {
++  if(TG_CONSOLE) return;  // it always is
+   SDL_SetWindowFullscreen(app.window, app.fullscreen);
+   SDL_SetWindowMouseGrab(app.window, app.fullscreen);
+   if(app.fullscreen) SDL_HideCursor();
+@@ -1099,7 +1154,7 @@ static void setFullscreen(bool on) {
+ 
+ static void setWide(bool on) {
+   app.wide = on;
+-  if(!app.fullscreen) {
++  if(!app.fullscreen && !TG_CONSOLE) {
+     // A window gets the shape of the picture: 16:9 for widescreen, else 4:3.
+     int w, h;
+     SDL_GetWindowSize(app.window, &w, &h);
+@@ -1150,6 +1205,10 @@ static void bindingNames(int button, bool pad, int player, char* out, size_t siz
+     if(out[0]) SDL_strlcat(out, ", ", size);
+     SDL_strlcat(out, name ? name : "?", size);
+   }
++  if(TG_CONSOLE && pad && 1 << button == BTN_FAST) {
++    if(out[0]) SDL_strlcat(out, ", ", size);
++    SDL_strlcat(out, fastKeyName(), size);
++  }
+   if(!out[0]) SDL_strlcpy(out, "-", size);
+ }
+ 
+@@ -1215,6 +1274,7 @@ static void menuItemText(int i, char* out, size_t size) {
+     case MI_SMOOTH: menuLine(out, size, "Smooth motion", onOff(app.smooth)); break;
+     case MI_HIGHFPS: menuLine(out, size, "High frame rate", app.highFpsOk ? onOff(app.highFps) : "Top Gear only"); break;
+     case MI_VSYNC: menuLine(out, size, "VSync", onOff(app.vsync)); break;
++    case MI_FPS: menuLine(out, size, "FPS counter", onOff(app.fps)); break;
+     case MI_FAST: snprintf(v, sizeof(v), T("%dx (hold %s)"), app.fastSpeed, fastKeyName()); menuLine(out, size, "Fast forward", v); break;
+     case MI_GHOST: menuLine(out, size, "Ghost car", onOff(app.ghost)); break;
+     case MI_BEST: menuLine(out, size, "Your best times", app.gameId != TG_GAME_TOPGEAR ? "Top Gear only" : app.wideOk ? onOff(app.bestTimes) : "not with --original"); break;
+@@ -1231,12 +1291,24 @@ static void menuItemText(int i, char* out, size_t size) {
+     case MI_KEYS2: snprintf(out, size, "%s", T("Player 2 keys...")); break;
+     case MI_PADS: snprintf(out, size, "%s", T("Gamepad controls...")); break;
+     case MI_RESET: snprintf(out, size, "%s", T("Reset the game")); break;
+-    case MI_QUIT: snprintf(out, size, "%s", T("Quit")); break;
++    case MI_QUIT: snprintf(out, size, "%s", T(TG_CONSOLE ? "Back to the launcher" : "Quit")); break;
+   }
+ }
+ 
+ static int menuCount(void) { return menu.page == 0 ? MI_COUNT : menu.page == 4 ? WI_COUNT : BUTTON_COUNT + 1; }
+ 
++// A console has no window, keyboard or wheel to set up.
++static bool menuShown(int i) {
++  if(!TG_CONSOLE || menu.page != 0) return true;
++  return i != MI_FULLSCREEN && i != MI_VSYNC && i != MI_HIGHFPS && i != MI_WHEEL && i != MI_WHEELSET && i != MI_KEYS && i != MI_KEYS2;
++}
++
++// The items that do something at once, rather than having a value to change.
++static bool menuAction(int i) {
++  if(menu.page == 4) return i == WI_BACK;
++  return menu.page != 0 || i == MI_RESUME || i == MI_WHEELSET || i >= MI_SWAP;
++}
++
+ // The wheel button that does an action (the first), or -1.
+ static int wheelActButton(TgWheelAction act) {
+   for(int i = 0; i < TG_WHEEL_BUTTONS; i++) if(app.wheelCfg.button_act[i] == act) return i;
+@@ -1371,6 +1443,7 @@ static void menuActivate(int dir) {
+     case MI_SMOOTH: if(!locked) setSmooth(!app.smooth); break;
+     case MI_HIGHFPS: if(app.highFpsOk) setHighFps(!app.highFps); break;
+     case MI_VSYNC: app.vsync = !app.vsync; saveSettings(); break;
++    case MI_FPS: app.fps = !app.fps; saveSettings(); break;
+     case MI_FAST: {
+       int i = 0;
+       while(i < FAST_SPEED_COUNT - 1 && kFastSpeeds[i] != app.fastSpeed) i++;
+@@ -1422,7 +1495,41 @@ static void menuBack(void) {
+ 
+ static void menuMove(int d) {
+   int n = menuCount();
+-  menu.sel = (menu.sel + d + n) % n;
++  do menu.sel = (menu.sel + d + n) % n;
++  while(!menuShown(menu.sel));
++}
++
++// The gamepads' D-pads and left sticks in the menu: 1 up, 2 down, 3 left, 4 right.
++static int menuPadDirection(void) {
++  for(int p = 0; p < 2; p++) {
++    SDL_Gamepad* pad = app.pads[p];
++    if(pad == NULL) continue;
++    Sint16 x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
++    if(SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP) || y < -16000) return 1;
++    if(SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || y > 16000) return 2;
++    if(SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT) || x < -16000) return 3;
++    if(SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || x > 16000) return 4;
++  }
++  return 0;
++}
++
++// They move through the menu (and keep moving up or down while held) and change values. What
++// does something at once waits for the A button.
++static void menuPadPoll(void) {
++  int dir = menuPadDirection();
++  Uint64 now = SDL_GetTicks();
++  if(dir == menu.padHeld && (dir == 0 || dir > 2 || now < menu.padAgain)) return;
++  menu.padAgain = now + (dir == menu.padHeld ? 110 : 380);
++  menu.padHeld = dir;
++  if(dir == 0 || menu.learn >= 0 || menu.binding >= 0) return;
++  if(dir <= 2) menuMove(dir == 1 ? -1 : 1);
++  else if(!menuAction(menu.sel)) menuActivate(dir == 3 ? -1 : 1);
++}
++
++// Directions held now don't count until they are let go (or held a while).
++static void menuPadHold(void) {
++  menu.padHeld = menuPadDirection();
++  menu.padAgain = SDL_GetTicks() + 380;
+ }
+ 
+ static void openMenu(void) {
+@@ -1432,6 +1539,7 @@ static void openMenu(void) {
+   menu.binding = -1;
+   menu.learn = -1;
+   menu.wheelHeld = 0xFFFF;  // buttons held as it opens don't count
++  menuPadHold();
+   app.keys[1] = app.keys[2] = 0;
+ }
+ 
+@@ -1460,27 +1568,25 @@ static void menuKey(SDL_Keycode key) {
+   }
+ }
+ 
++// The button that opens and closes the menu: a console keeps the guide button for itself.
++#define MENU_BUTTON (TG_CONSOLE ? SDL_GAMEPAD_BUTTON_BACK : SDL_GAMEPAD_BUTTON_GUIDE)
++
+ static void menuPadButton(SDL_GamepadButton b) {
+   if(menu.learn >= 0) {
+     if(b == SDL_GAMEPAD_BUTTON_EAST) menu.learn = -1;
+     return;
+   }
+   if(menu.binding >= 0) {
+-    if(menu.page == 2 && b != SDL_GAMEPAD_BUTTON_GUIDE) {
++    if(menu.page == 2 && b != MENU_BUTTON) {
+       rebind(menu.binding, true, 1, (int) b);
+       menu.binding = -1;
++      menuPadHold();
+     }
+     return;
+   }
+-  switch(b) {
+-    case SDL_GAMEPAD_BUTTON_DPAD_UP: menuMove(-1); break;
+-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: menuMove(1); break;
+-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: if(menu.page == 0 || menu.page == 4) menuActivate(-1); break;
+-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: case SDL_GAMEPAD_BUTTON_SOUTH: menuActivate(1); break;
+-    case SDL_GAMEPAD_BUTTON_EAST: menuBack(); break;
+-    case SDL_GAMEPAD_BUTTON_GUIDE: case SDL_GAMEPAD_BUTTON_START: menu.open = false; break;
+-    default: break;
+-  }
++  if(b == SDL_GAMEPAD_BUTTON_SOUTH) menuActivate(1);
++  else if(b == SDL_GAMEPAD_BUTTON_EAST) menuBack();
++  else if(b == MENU_BUTTON || b == SDL_GAMEPAD_BUTTON_START) menu.open = false;
+ }
+ 
+ static bool menuOpen(void) { return menu.open; }
+@@ -1517,20 +1623,34 @@ static void menuWheelPoll(void) {
+ static void drawMenu(void) {
+   int outW, outH;
+   SDL_GetCurrentRenderOutputSize(app.renderer, &outW, &outH);
+-  int lines = menuCount() + 4;
+-  float scale = SDL_max(1.0f, SDL_floorf(SDL_min(outH / (lines * 12.0f + 16), outW / 400.0f)));
++  int count = 0, at = 0;
++  for(int i = 0; i < menuCount(); i++) {
++    if(i == menu.sel) at = count;
++    count += menuShown(i);
++  }
++  float scale = SDL_max(1.0f, SDL_floorf(SDL_min(outH / ((count + 4) * 12.0f + 16), outW / 400.0f)));
++  int rows = count;
++  if(TG_CONSOLE) {
++    // Seen from the sofa: letters as large as the launcher's, and what doesn't fit scrolls.
++    scale = SDL_max(1.0f, SDL_floorf(outH / 360.0f));
++    rows = SDL_min(count, (int) ((outH / scale - 2 * 18 - 40) / 12));
++  }
++  int lines = rows + 4, first = SDL_clamp(at - rows / 2, 0, count - rows), row = 0;
+   SDL_SetRenderScale(app.renderer, scale, scale);
+   float w = outW / scale, h = outH / scale;
+   SDL_SetRenderDrawBlendMode(app.renderer, SDL_BLENDMODE_BLEND);
+   SDL_SetRenderDrawColor(app.renderer, 0, 0, 0, 200);
+   SDL_FRect box = {0, 0, w, h};
+   SDL_RenderFillRect(app.renderer, &box);
+-  float x = SDL_max(8.0f, (w - 50 * 8) / 2), y = SDL_max(8.0f, (h - lines * 12) / 2);
++  float x = SDL_max(8.0f, (w - (TG_CONSOLE ? 64 : 50) * 8) / 2), y = SDL_max(8.0f, (h - lines * 12) / 2);
+   const char* title = menu.page == 4 ? "RACING WHEEL (EXPERIMENTAL)" : menu.page == 0 ? "OPTIONS" : menu.page == 1 ? "PLAYER 1 KEYS" : menu.page == 3 ? "PLAYER 2 KEYS" : "GAMEPAD CONTROLS (BOTH PADS)";
+   SDL_SetRenderDrawColor(app.renderer, 255, 210, 80, 255);
+   tg_debug_text(app.renderer, x, y, T(title));
+   y += 20;
+   for(int i = 0; i < menuCount(); i++) {
++    if(!menuShown(i)) continue;
++    int here = row++;
++    if(here < first || here >= first + rows) continue;
+     char text[160];
+     if(menu.page == 0) {
+       menuItemText(i, text, sizeof(text));
+@@ -1544,6 +1664,13 @@ static void drawMenu(void) {
+       snprintf(text, sizeof(text), "%-*s %s", app.lang == LANG_EN ? 7 : 9, T(kButtonNames[i]), menu.binding == i ? T(menu.page != 2 ? "press a key (Esc: cancel)" : "press a button") : names);
+     }
+     bool sel = i == menu.sel;
++    if(TG_CONSOLE && sel) {
++      SDL_SetRenderDrawColor(app.renderer, 70, 80, 120, 255);
++      SDL_RenderFillRect(app.renderer, &(SDL_FRect) {x - 4, y - 2, w - 2 * x + 8, 12});
++    }
++    SDL_SetRenderDrawColor(app.renderer, 150, 150, 150, 255);
++    if(here == first && first > 0) SDL_RenderDebugText(app.renderer, x - 16, y, "^");
++    if(here == first + rows - 1 && here < count - 1) SDL_RenderDebugText(app.renderer, x - 16, y, "v");
+     SDL_SetRenderDrawColor(app.renderer, sel ? 255 : 200, sel ? 255 : 200, sel ? 255 : 200, 255);
+     SDL_RenderDebugText(app.renderer, x, y, sel ? ">" : " ");
+     tg_debug_text(app.renderer, x + 16, y, text);
+@@ -1551,17 +1678,21 @@ static void drawMenu(void) {
+   }
+   y += 8;
+   SDL_SetRenderDrawColor(app.renderer, 150, 150, 150, 255);
+-  tg_debug_text(app.renderer, x, y, T(menu.page == 0 ? "Up/Down choose, Enter or Left/Right change, Tab closes"
++  tg_debug_text(app.renderer, x, y, T(TG_CONSOLE ? (menu.page == 0 ? "D-pad: choose or change   A: change   B: close" : "D-pad: choose   A: change   B: back")
++                                      : menu.page == 0 ? "Up/Down choose, Enter or Left/Right change, Tab closes"
+                                       : menu.page == 4 ? "Enter: learn it, Left/Right: change, Esc: back"
+                                                        : "Enter: change, Esc: back"));
+   SDL_SetRenderDrawBlendMode(app.renderer, SDL_BLENDMODE_NONE);
+   SDL_SetRenderScale(app.renderer, 1, 1);
+ }
+ 
+-// Fast forward is held: a FAST key or gamepad button.
++// Fast forward is held: a FAST key or gamepad button (on a console, the right stick to the right too).
++static bool padFast(SDL_Gamepad* pad) { return TG_CONSOLE && pad && SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) > 20000; }
++
+ static bool fastHeld(void) {
+   if(menu.open) return false;
+   uint16_t b = app.keys[1] | app.keys[2];
++  if(padFast(app.pads[0]) || padFast(app.pads[1])) return true;
+   for(int i = 0; i < bindingCount; i++) {
+     if(!bindings[i].pad || bindings[i].button != BTN_FAST) continue;
+     for(int p = 0; p < 2; p++) if(app.pads[p] && SDL_GetGamepadButton(app.pads[p], (SDL_GamepadButton) bindings[i].code)) b |= BTN_FAST;
+@@ -1579,6 +1710,7 @@ int main(int argc, char** argv) {
+   // Remembered options first; the command line can turn more on.
+   app.aspect = ASPECT_4_3;
+   app.vsync = true;
++  app.fps = TG_CONSOLE;
+   app.fastSpeed = 4;
+   // Portable: kept next to topgear.exe (see paths.h).
+   if(tg_data_dir()[0]) {
+@@ -1593,7 +1725,7 @@ int main(int argc, char** argv) {
+   const char* romArg = NULL;
+   const char* replayPath = NULL;
+   const char* dspArg = NULL;
+-  bool record = true;
++  bool record = !TG_CONSOLE;
+   bool original = false;
+   for(int i = 1; i < argc; i++) {
+     if(strcmp(argv[i], "--no-record") == 0) record = false;
+@@ -1628,6 +1760,10 @@ int main(int argc, char** argv) {
+     else if(strcmp(argv[i], "--dsp") == 0 && i + 1 < argc) dspArg = argv[++i];
+     else romArg = argv[i];
+   }
++  if(TG_CONSOLE) {  // not offered there
++    app.vsync = true;
++    app.highFps = app.wheelOn = false;
++  }
+ 
+   TgRom rom;
+   char message[4096];
+@@ -1713,8 +1849,12 @@ int main(int argc, char** argv) {
+           if(app.wheel && SDL_GetJoystickID(app.wheel) == e.jdevice.which) closeWheel();
+           break;
+         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+-          if(menu.open) menuPadButton((SDL_GamepadButton) e.gbutton.button);
+-          else if(e.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) openMenu();
++          if(TG_CONSOLE) seatPad(e.gbutton.which);
++          if(TG_CONSOLE && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
++            app.fps = !app.fps;
++            saveSettings();
++          } else if(menu.open) menuPadButton((SDL_GamepadButton) e.gbutton.button);
++          else if(e.gbutton.button == MENU_BUTTON) openMenu();
+           break;
+         case SDL_EVENT_KEY_DOWN:
+         case SDL_EVENT_KEY_UP: {
+@@ -1763,7 +1903,7 @@ int main(int argc, char** argv) {
+             if(e.key.key == SDLK_F1 && !app.replaying) { app.ghost = !app.ghost; updateTitle(); break; }
+             if(e.key.key == SDLK_F10 && !app.replaying) {
+               app.wide = !app.wide;
+-              if(!app.fullscreen) {
++              if(!app.fullscreen && !TG_CONSOLE) {
+                 // A window gets the shape of the picture: 16:9 for widescreen, else 4:3.
+                 int w, h;
+                 SDL_GetWindowSize(app.window, &w, &h);
+@@ -1794,6 +1934,7 @@ int main(int argc, char** argv) {
+     Uint64 now = SDL_GetTicksNS();
+     if(menu.open) {
+       // The game waits; the picture stays, with the menu over it.
++      menuPadPoll();
+       menuWheelPoll();
+       present();
+       if(!app.vsyncNow) SDL_DelayPrecise((Uint64) FRAME_NS);
+@@ -1846,6 +1987,13 @@ int main(int argc, char** argv) {
+         now = SDL_GetTicksNS();
+       }
+       present();
++      if(app.vsyncNow) {
++        // A 60 Hz display (59.94 to 60.06, against the SNES's 60.1) sets the pace: one frame for
++        // each refresh, and none skipped every few seconds to catch up. The sound follows by itself.
++        now = SDL_GetTicksNS();
++        Uint64 off = now > next ? now - next : next - now;
++        if(off < (Uint64) (FRAME_NS / 16)) next = now;
++      }
+     } else {
+       SDL_DelayPrecise(next - now);
+     }
+@@ -1856,9 +2004,17 @@ int main(int argc, char** argv) {
+   tg_game_destroy(app.game);
+   tg_rom_free(&rom);
+   for(int i = 0; i < 2; i++) if(app.pads[i]) SDL_CloseGamepad(app.pads[i]);
++  if(TG_CONSOLE) {  // and those with no player
++    int n = 0;
++    SDL_JoystickID* ids = SDL_GetGamepads(&n);
++    for(int i = 0; ids && i < n; i++) if(SDL_GetGamepadFromID(ids[i])) SDL_CloseGamepad(SDL_GetGamepadFromID(ids[i]));
++    SDL_free(ids);
++  }
+   closeWheel();
+   if(app.audio) SDL_DestroyAudioStream(app.audio);
+   SDL_DestroyTexture(app.texture);
++  SDL_DestroyTexture(app.wideTexture);
++  SDL_DestroyTexture(app.upscaled);
+   SDL_DestroyRenderer(app.renderer);
+   SDL_DestroyWindow(app.window);
+   SDL_Quit();

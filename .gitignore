@@ -1,0 +1,60 @@
+# Nothing that belongs to the games ever goes in here. Blocked by extension, so it cannot slip in
+# by accident, and not as a substitute for reading NOTICE.md.
+
+# ROM dumps, and what comes out of them
+*.sfc
+*.smc
+*.rom
+*.zip
+*.7z
+*.rar
+
+# executables, debug info and packages
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.lib
+*.exp
+*.obj
+*.map
+*.rsp
+*.msix
+*.msixbundle
+*.appx
+*.appxbundle
+*.appxsym
+*.appxupload
+
+# signing certificates: yours is yours
+*.pfx
+*.p12
+*.cer
+*.snk
+*_TemporaryKey.*
+
+# progress, times, ghosts, and logs
+*.srm
+*.sav
+*.bin
+*.log
+progress.txt
+password*.txt
+best-times.txt
+arranque*.txt
+ritmo*.txt
+salida*.txt
+errores*.txt
+
+# editors and OS
+.vs/
+.vscode/
+.idea/
+*.swp
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Your own images for the package (docs/ASSETS.md); no game art is distributed here.
+package/Mosaicos/

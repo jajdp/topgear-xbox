@@ -1,0 +1,40 @@
+diff --git a/src/fiber.c b/src/fiber.c
+index 349bc70..99db0c3 100644
+--- a/src/fiber.c
++++ b/src/fiber.c
+@@ -35,7 +35,8 @@ TgFiber* tg_fiber_create(TgFiberFn* fn, void* arg, size_t stack_size) {
+   TgFiber* f = calloc(1, sizeof *f);
+   f->fn = fn;
+   f->arg = arg;
+-  f->handle = CreateFiber(stack_size, entry, f);
++  // The Ex functions are the ones Microsoft Store and Xbox apps may use too.
++  f->handle = CreateFiberEx(stack_size, 0, 0, entry, f);
+   return f;
+ }
+ 
+@@ -49,7 +50,7 @@ bool tg_fiber_resume(TgFiber* f) {
+   // The caller is the fiber that's running: another one of ours, or the thread itself
+   // (made a fiber the first time).
+   static void* thread_fiber;
+-  if(g_current == NULL && thread_fiber == NULL) thread_fiber = ConvertThreadToFiber(NULL);
++  if(g_current == NULL && thread_fiber == NULL) thread_fiber = IsThreadAFiber() ? GetCurrentFiber() : ConvertThreadToFiberEx(NULL, 0);
+   TgFiber* prev = g_current;
+   f->caller = prev != NULL ? prev->handle : thread_fiber;
+   g_current = f;
+diff --git a/src/lockstep.c b/src/lockstep.c
+index a7472a6..8ff409c 100644
+--- a/src/lockstep.c
++++ b/src/lockstep.c
+@@ -285,8 +285,10 @@ static bool compare(TgLockstep* ls, const TgPortFunc* f, bool detailed) {
+   bool vram = memcmp(c->vram, o->vram, sizeof(c->vram)) == 0;
+   bool other = memcmp(c->cgram, o->cgram, sizeof(c->cgram)) == 0 && memcmp(c->oam, o->oam, sizeof(c->oam)) == 0 &&
+     memcmp(c->highOam, o->highOam, sizeof(c->highOam)) == 0;
+-  bool log = c->logCount == o->logCount &&
+-    memcmp(c->log, o->log, sizeof(IoWrite) * (c->logCount < kMaxLog ? c->logCount : kMaxLog)) == 0;
++  // Field by field: IoWrite has a padding byte, and what it holds is up to the compiler.
++  bool log = c->logCount == o->logCount;
++  for(int i = 0; log && i < c->logCount && i < kMaxLog; i++)
++    log = c->log[i].adr == o->log[i].adr && c->log[i].val == o->log[i].val;
+   if(regs && ram && vram && other && log) return true;
+   if(!detailed) return false;
+   addDetail(ls, "%s ($%02X:%04X) mismatch at frame %u (%d HDMA writes while the original ran):\n", f->name,

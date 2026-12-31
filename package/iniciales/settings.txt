@@ -1,0 +1,6 @@
+wide 1
+smooth 1
+auto_save 1
+rumble 1
+vsync 1
+fps 1

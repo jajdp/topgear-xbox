@@ -1,0 +1,180 @@
+diff --git a/src/game.c b/src/game.c
+index 2df96c1..91fdc41 100644
+--- a/src/game.c
++++ b/src/game.c
+@@ -79,6 +79,10 @@ void tg_game_run_frame(TgGame* game) {
+   snes_runFrame(game->snes);
+ }
+ 
++void tg_game_skip_pictures(TgGame* game, bool skip) {
++  game->snes->ppu->skipDraw = skip;
++}
++
+ void tg_game_get_pixels(TgGame* game, uint8_t* pixels) {
+   snes_setPixels(game->snes, pixels);
+ }
+diff --git a/src/game.h b/src/game.h
+index 7b25b34..4c8e7b8 100644
+--- a/src/game.h
++++ b/src/game.h
+@@ -44,6 +44,8 @@ void tg_game_run_frame(TgGame* game);
+ 
+ // XRGB8888, TG_FB_WIDTH x TG_FB_HEIGHT (each SNES pixel is 2x2; 224 visible lines start at y=16).
+ void tg_game_get_pixels(TgGame* game, uint8_t* pixels);
++// The next frames won't be shown (fast forward), so their pictures needn't be drawn.
++void tg_game_skip_pictures(TgGame* game, bool skip);
+ // Interleaved stereo int16, count samples per channel.
+ void tg_game_get_samples(TgGame* game, int16_t* samples, int count);
+ 
+diff --git a/src/main.c b/src/main.c
+index bf90c35..527ba0e 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1003,6 +1003,7 @@ static void runFrame(int samples) {
+   }
+   tg_game_set_input(app.game, 1, input[1]);
+   tg_game_set_input(app.game, 2, input[2]);
++  tg_game_skip_pictures(app.game, samples < 0);
+   tg_game_run_frame(app.game);
+   app.frame++;
+   // A new best race is saved straight away (not while replaying someone's recording).
+@@ -1027,9 +1028,9 @@ static void runFrame(int samples) {
+   }
+   rumble();
+ 
++  if(samples < 0) return;  // fast forward: only the last frame of each step is seen and heard
+   uploadPicture();
+-
+-  if(!app.audio || samples < 0) return;  // fast forward: only one frame in each step is heard
++  if(!app.audio) return;
+   // Keep about three frames of sound queued. The game's clock and the sound card's never
+   // quite agree, so rather than let the queue run dry (gaps) or drop a frame when it gets
+   // long (a jump), each frame's sound is made up to 0.5% longer or shorter: too little to
+@@ -1806,16 +1807,15 @@ int main(int argc, char** argv) {
+       // last of them is played, at its own pitch (so it skips rather than squeaks).
+       // Pictures are those of whole frames (no in-between pictures).
+       if(now >= next) {
+-        for(int k = 0; k < 4 && now >= next; k++) {
+-          sampleAcc += AUDIO_RATE * FRAME_NS / 1e9;
+-          int samples = (int) sampleAcc;
+-          sampleAcc -= samples;
+-          for(int f = 1; f < app.fastSpeed; f++) runFrame(-1);
+-          runFrame(samples);
+-          next += (Uint64) FRAME_NS;
+-          now = SDL_GetTicksNS();
+-        }
++        sampleAcc += AUDIO_RATE * FRAME_NS / 1e9;
++        int samples = (int) sampleAcc;
++        sampleAcc -= samples;
++        for(int f = 1; f < app.fastSpeed; f++) runFrame(-1);
++        runFrame(samples);
+         present();
++        next += (Uint64) FRAME_NS;
++        now = SDL_GetTicksNS();
++        if(now > next) next = now;  // slower than asked for: still a picture for every step
+       } else {
+         SDL_DelayPrecise(next - now);
+       }
+diff --git a/third_party/lakesnes/SOURCE.txt b/third_party/lakesnes/SOURCE.txt
+index 5c41f2c..94f5fa7 100644
+--- a/third_party/lakesnes/SOURCE.txt
++++ b/third_party/lakesnes/SOURCE.txt
+@@ -11,5 +11,6 @@ Local changes (marked "topgear-pc" in the source):
+   optional hdmaWriteHook called for every B-bus write made by HDMA (dma.c sets inHdma).
+ - statehandler.c: byte and word arrays saved and loaded in one pass instead of per byte.
+ - dma.c/dma.h: dma_runPending, to run a started DMA at once.
++- ppu.c/ppu.h, ppu_full.c: skipDraw, to run a frame without drawing it.
+ - cart.c/cart.h, snes_other.c, dsp4.c/dsp4.h: Top Gear 3000's DSP-4 chip done in C (our own
+   file, not from LakeSnes), used unless its firmware is given.
+diff --git a/third_party/lakesnes/ppu.c b/third_party/lakesnes/ppu.c
+index 1e58c12..eca23b2 100644
+--- a/third_party/lakesnes/ppu.c
++++ b/third_party/lakesnes/ppu.c
+@@ -84,6 +84,7 @@ Ppu* ppu_init(Snes* snes) {
+   ppu->raceFrame = NULL;
+   ppu->full = NULL;
+   ppu->fullComposing = false;
++  ppu->skipDraw = false;
+   ppu->fullSkipDraw = false;
+   ppu->fullArmed = 0;
+   ppu->roadScale = 0;
+@@ -315,7 +316,7 @@ void ppu_runLine(Ppu* ppu, int line) {
+   // actual line
+   if(ppu->mode == 7) ppu_calculateMode7Starts(ppu, line);
+   // Top Gear port: a race frame that will be redrawn at vblank needn't be drawn now.
+-  if(!(ppu->fullArmed && ppu->fullSkipDraw && !ppu->fullComposing)) {
++  if(!ppu->skipDraw && !(ppu->fullArmed && ppu->fullSkipDraw && !ppu->fullComposing)) {
+     for(int x = ppu->lineLeft; x < ppu->lineRight; x++) {
+       ppu_handlePixel(ppu, x, line);
+     }
+diff --git a/third_party/lakesnes/ppu.h b/third_party/lakesnes/ppu.h
+index e4202d3..1034c16 100644
+--- a/third_party/lakesnes/ppu.h
++++ b/third_party/lakesnes/ppu.h
+@@ -167,6 +167,7 @@ struct Ppu {
+   struct PpuFullView* full;
+   uint8_t fullArmed;   // this frame's flags, latched at the last vblank
+   bool fullComposing;
++  bool skipDraw;       // this frame's picture won't be shown (fast forward): nothing is drawn, all else runs
+   bool fullSkipDraw;   // the last race frame was redrawn: this one's lines need not be drawn as they come
+   int16_t objShift[128];      // while composing: how far each entry moves down
+   bool hudMapTop;              // full view: the map stays at the top left
+diff --git a/third_party/lakesnes/ppu_full.c b/third_party/lakesnes/ppu_full.c
+index 23358dc..b8ff6ff 100644
+--- a/third_party/lakesnes/ppu_full.c
++++ b/third_party/lakesnes/ppu_full.c
+@@ -1444,7 +1444,7 @@ void ppu_fullCompose(Ppu* ppu) {
+   }
+   f->camIdle = 0;
+   if(ppu->interp) keepFrame(ppu, f, flags, m);
+-  composeFrame(ppu, f, flags, m);
++  if(!ppu->skipDraw) composeFrame(ppu, f, flags, m);
+ }
+ 
+ // Debugging: each line's layer setup in the last race frame (env TG_PPU_DUMP).
+diff --git a/tools/tg_headless.c b/tools/tg_headless.c
+index e5b5b24..1bdeed4 100644
+--- a/tools/tg_headless.c
++++ b/tools/tg_headless.c
+@@ -4,7 +4,7 @@
+ //               [--screenshot out.ppm] [--shots-every N --shots-dir DIR [--shots-from F]]
+ //               [--expect-wram HEX] [--expect-frame HEX] [--coverage FILE] [--dump-wram FILE]
+ //               [--trace-frame N [--trace-count K] --trace-out FILE] [--port off|verify|native]
+-//               [--frame-hashes FILE] [--race-frames N] [--ghosts FILE] [--best-times FILE] [--interp-steps K]
++//               [--frame-hashes FILE] [--race-frames N] [--draw-every N] [--ghosts FILE] [--best-times FILE] [--interp-steps K]
+ //
+ // Prints the SHA-256 of work RAM and of the final frame so runs can be compared.
+ // With --expect-*, exits non-zero when a hash differs (used by the regression tests).
+@@ -100,6 +100,7 @@ int main(int argc, char** argv) {
+   FILE* trace = NULL;
+   long frames = 600;
+   long shotsEvery = 0;
++  long drawEvery = 1;
+   long shotsFrom = 0;
+   const char* dumpPpu = NULL;
+   TgPortMode portMode = TG_PORT_OFF;
+@@ -132,6 +133,7 @@ int main(int argc, char** argv) {
+     }
+     else if(strcmp(argv[i], "--interp-steps") == 0 && next) interpSteps = (int) strtol(argv[++i], NULL, 10);
+     else if(strcmp(argv[i], "--dsp") == 0 && next) dspPath = argv[++i];
++    else if(strcmp(argv[i], "--draw-every") == 0 && next) drawEvery = strtol(argv[++i], NULL, 10);
+     else if(strcmp(argv[i], "--race-frames") == 0 && next) tg_port_race_frames = (int) strtol(argv[++i], NULL, 10);
+     else if(strcmp(argv[i], "--trace-frame") == 0 && next) traceFrame = strtol(argv[++i], NULL, 10);
+     else if(strcmp(argv[i], "--trace-out") == 0 && next) traceOut = argv[++i];
+@@ -141,7 +143,7 @@ int main(int argc, char** argv) {
+     else if(strcmp(argv[i], "--port") == 0 && next && strcmp(next, "native") == 0) { portMode = TG_PORT_NATIVE; i++; }
+     else if(strcmp(argv[i], "--native-from") == 0 && next) { nativeFrom = atol(next); i++; }
+     else {
+-      fprintf(stderr, "usage: %s --rom <file> [--frames N] [--input script] [--screenshot out.ppm] [--shots-every N --shots-dir DIR [--shots-from F]] [--expect-wram HEX] [--expect-frame HEX] [--coverage FILE] [--dump-wram FILE] [--watch-word HEX] [--trace-frame N [--trace-count K] --trace-out FILE] [--port off|verify|native] [--native-from F] [--frame-hashes FILE] [--race-frames N] [--ghosts FILE] [--best-times FILE] [--interp-steps K]\n", argv[0]);
++      fprintf(stderr, "usage: %s --rom <file> [--frames N] [--input script] [--screenshot out.ppm] [--shots-every N --shots-dir DIR [--shots-from F]] [--expect-wram HEX] [--expect-frame HEX] [--coverage FILE] [--dump-wram FILE] [--watch-word HEX] [--trace-frame N [--trace-count K] --trace-out FILE] [--port off|verify|native] [--native-from F] [--frame-hashes FILE] [--race-frames N] [--draw-every N] [--ghosts FILE] [--best-times FILE] [--interp-steps K]\n", argv[0]);
+       return 2;
+     }
+   }
+@@ -278,6 +280,7 @@ int main(int argc, char** argv) {
+       const char* t = getenv("TG_DSP_FRAME");
+       if(t) necdsp_trace = frame == atol(t);
+     }
++    tg_game_skip_pictures(game, drawEvery > 1 && (frame + 1) % drawEvery != 0);  // as fast forward does
+     tg_game_run_frame(game);
+     if(wav) { int16_t a[534 * 2]; tg_game_get_samples(game, a, 534); fwrite(a, 2, 534 * 2, wav); }
+     if(watchWord >= 0 && (getenv("TG_WATCH_ALL") || frame % 60 == 0)) {

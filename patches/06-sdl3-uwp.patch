@@ -1,0 +1,152 @@
+diff --git a/include/build_config/SDL_build_config_winrt.h b/include/build_config/SDL_build_config_winrt.h
+index c2171df8787877943a4b9daf7e797d49aaa089cd..d5270579109c463e7eebdacbf8edfcd4d10dcc9f 100644
+--- a/include/build_config/SDL_build_config_winrt.h
++++ b/include/build_config/SDL_build_config_winrt.h
+@@ -161,7 +161,7 @@
+ #define SDL_JOYSTICK_DISABLED 1
+ #define SDL_HAPTIC_DISABLED 1
+ #else
+-//#define SDL_JOYSTICK_VIRTUAL    1
++#define SDL_JOYSTICK_VIRTUAL    1
+ #if (NTDDI_VERSION >= NTDDI_WIN10)
+ #define SDL_JOYSTICK_WGI    1
+ #define SDL_HAPTIC_DISABLED 1
+diff --git a/src/audio/wasapi/SDL_wasapi.c b/src/audio/wasapi/SDL_wasapi.c
+index 122fc8ff6a8932d941c83bdbf2f265d996e93d33..2214c736e58147e37a7d293d904c5a8f8730f568 100644
+--- a/src/audio/wasapi/SDL_wasapi.c
++++ b/src/audio/wasapi/SDL_wasapi.c
+@@ -31,6 +31,7 @@
+ #include <audioclient.h>
+ 
+ #include "SDL_wasapi.h"
++#include <stdio.h>
+ 
+ // These constants aren't available in older SDKs
+ #ifndef AUDCLNT_STREAMFLAGS_RATEADJUST
+@@ -94,6 +95,8 @@ typedef struct ManagementThreadPendingTask
+ } ManagementThreadPendingTask;
+ 
+ static SDL_Thread *ManagementThread = NULL;
++// the management thread stamps its own id here; see WASAPI_ProxyToManagementThread
++static SDL_ThreadID ManagementThreadID = 0;
+ static ManagementThreadPendingTask *ManagementThreadPendingTasks = NULL;
+ static SDL_Mutex *ManagementThreadLock = NULL;
+ static SDL_Condition *ManagementThreadCondition = NULL;
+@@ -125,7 +128,7 @@ static void ManagementThreadMainloop(void)
+ bool WASAPI_ProxyToManagementThread(ManagementThreadTask task, void *userdata, bool *wait_on_result)
+ {
+     // We want to block for a result, but we are already running from the management thread! Just run the task now so we don't deadlock.
+-    if ((wait_on_result) && (SDL_GetCurrentThreadID() == SDL_GetThreadID(ManagementThread))) {
++    if ((wait_on_result) && (SDL_GetCurrentThreadID() == ManagementThreadID)) {
+         *wait_on_result = task(userdata);
+         return true;  // completed!
+     }
+@@ -171,7 +174,10 @@ bool WASAPI_ProxyToManagementThread(ManagementThreadTask task, void *userdata, b
+     SDL_UnlockMutex(ManagementThreadLock);
+ 
+     if (wait_on_result) {
+-        SDL_WaitSemaphore(pending->task_complete_sem);
++        if (!SDL_WaitSemaphoreTimeout(pending->task_complete_sem, 6000)) {
++            fprintf(stderr, "[SDL WASAPI] task %p did not answer in 6000 ms\n", (void *)task);
++            fflush(stderr);
++        }
+         SDL_DestroySemaphore(pending->task_complete_sem);
+         *wait_on_result = pending->result;
+         if (pending->errorstr) {
+@@ -262,6 +268,8 @@ static int ManagementThreadEntry(void *userdata)
+ {
+     ManagementThreadEntryData *data = (ManagementThreadEntryData *)userdata;
+ 
++    ManagementThreadID = SDL_GetCurrentThreadID();
++
+     if (!ManagementThreadPrepare()) {
+         data->errorstr = SDL_strdup(SDL_GetError());
+         SDL_SignalSemaphore(data->ready_sem); // unblock calling thread.
+@@ -360,7 +368,13 @@ static bool WasapiFailed(SDL_AudioDevice *device, const HRESULT err)
+ {
+     if (err == S_OK) {
+         return false;
+-    } else if (err == AUDCLNT_E_DEVICE_INVALIDATED) {
++    } else if (err == AUDCLNT_E_DEVICE_INVALIDATED || err == AUDCLNT_E_RESOURCES_INVALIDATED) {
++        // The second is what an app that was suspended gets back: its stream is gone for good, but the
++        // device is still there, so it only has to be opened again.
++        if (!device->hidden->device_lost) {
++            fprintf(stderr, "[SDL WASAPI] stream invalidated (0x%08lx); opening it again\n", (unsigned long)err);
++            fflush(stderr);
++        }
+         device->hidden->device_lost = true;
+     } else {
+         device->hidden->device_dead = true;
+@@ -478,6 +492,8 @@ static bool RecoverWasapiDevice(SDL_AudioDevice *device)
+     }
+ 
+     device->hidden->device_lost = false;
++    fprintf(stderr, "[SDL WASAPI] stream open again\n");
++    fflush(stderr);
+ 
+     return true; // okay, carry on with new device details!
+ }
+@@ -567,7 +583,11 @@ static bool WASAPI_WaitDevice(SDL_AudioDevice *device)
+                         break;
+                     }
+                 }
+-            } else if (waitResult != WAIT_TIMEOUT) {
++            } else if (waitResult == WAIT_TIMEOUT) {
++                // A stream that was invalidated never signals its event again: ask it, or we'd wait forever.
++                UINT32 padding = 0;
++                WasapiFailed(device, IAudioClient_GetCurrentPadding(device->hidden->client, &padding));
++            } else {
+                 //SDL_Log("WASAPI FAILED EVENT!");*/
+                 IAudioClient_Stop(device->hidden->client);
+                 return false;
+diff --git a/src/audio/wasapi/SDL_wasapi_winrt.cpp b/src/audio/wasapi/SDL_wasapi_winrt.cpp
+index 3ef3cb27241a44029fefe2bedac68944c0383ab6..112f1dc434321cd172b08059f2c63f4225b4db49 100644
+--- a/src/audio/wasapi/SDL_wasapi_winrt.cpp
++++ b/src/audio/wasapi/SDL_wasapi_winrt.cpp
+@@ -30,6 +30,14 @@
+ #include <windows.media.devices.h>
+ #include <wrl/implements.h>
+ #include <collection.h>
++#include <stdio.h>
++
++// how long to wait for a DeviceWatcher to finish its first pass before giving
++// up on it; see SDL_WasapiDeviceEventHandler::WaitForCompletion
++#define SDL_WASAPI_ENUM_TIMEOUT_MS 3000
++
++// same idea for ActivateAudioInterfaceAsync; see WASAPI_ActivateDevice
++#define SDL_WASAPI_ACTIVATE_TIMEOUT_MS 4000
+ 
+ extern "C" {
+ #include "../../core/windows/SDL_windows.h"
+@@ -202,7 +210,16 @@ void SDL_WasapiDeviceEventHandler::OnDefaultCaptureDeviceChanged(Platform::Objec
+ void SDL_WasapiDeviceEventHandler::WaitForCompletion()
+ {
+     if (this->completed_semaphore) {
+-        SDL_WaitSemaphore(this->completed_semaphore);
++        // A DeviceWatcher delivers its events through the dispatcher of the
++        // thread that created it. An app whose main loop runs on the view
++        // thread (which is what SDL_WinRTApp::Run does) blocks here forever:
++        // the EnumerationCompleted event cannot be delivered while we wait for
++        // it. Cap the wait and carry on with whatever devices did arrive.
++        if (!SDL_WaitSemaphoreTimeout(this->completed_semaphore, SDL_WASAPI_ENUM_TIMEOUT_MS)) {
++            fprintf(stderr, "[SDL WASAPI] enumerating %s devices did not finish in %d ms; carrying on\n",
++                    this->recording ? "recording" : "playback", SDL_WASAPI_ENUM_TIMEOUT_MS);
++            fflush(stderr);
++        }
+         SDL_DestroySemaphore(this->completed_semaphore);
+         this->completed_semaphore = nullptr;
+     }
+@@ -270,7 +287,12 @@ private:
+ void SDL_WasapiActivationHandler::WaitForCompletion()
+ {
+     if (completion_semaphore) {
+-        SDL_WaitSemaphore(completion_semaphore);
++        // the FIXME below is real: this used to block for good on Xbox UWP.
++        // Cap it so a device that never answers cannot hang the whole app.
++        if (!SDL_WaitSemaphoreTimeout(completion_semaphore, SDL_WASAPI_ACTIVATE_TIMEOUT_MS)) {
++            fprintf(stderr, "[SDL WASAPI] activating the device got no answer in %d ms\n", SDL_WASAPI_ACTIVATE_TIMEOUT_MS);
++            fflush(stderr);
++        }
+         SDL_DestroySemaphore(completion_semaphore);
+         completion_semaphore = NULL;
+     }

@@ -1,0 +1,913 @@
+diff --git a/src/console.h b/src/console.h
+new file mode 100644
+index 0000000..4a3569c
+--- /dev/null
++++ b/src/console.h
+@@ -0,0 +1,19 @@
++// Building for a games console (TG_CONSOLE 1): a television, gamepads, and a single program.
++//
++// There is no window to size, no mouse, keyboard or wheel to count on, no file dialog, and no
++// second program to start: the launcher leaves the chosen game in the properties below and
++// ends, and the platform's own code runs the game and then the launcher again.
++#ifndef TG_CONSOLE_H
++#define TG_CONSOLE_H
++
++#ifndef TG_CONSOLE
++#define TG_CONSOLE 0
++#endif
++
++// In SDL_GetGlobalProperties().
++#define TG_PROP_ROMS "topgear.roms"  // set by the platform: a folder of ROMs that came with the program
++#define TG_PROP_ROM "topgear.rom"    // set by the launcher: the game to play
++#define TG_PROP_DSP "topgear.dsp"    // ...its DSP-4 firmware, if there is one
++#define TG_PROP_PAD "topgear.pad"    // ...and the gamepad (its joystick ID) that chose it: player 1
++
++#endif
+diff --git a/src/lang.h b/src/lang.h
+new file mode 100644
+index 0000000..db92031
+--- /dev/null
++++ b/src/lang.h
+@@ -0,0 +1,89 @@
++// The languages of the launcher and of the game's options menu, and the drawing of their text.
++#ifndef TG_LANG_H
++#define TG_LANG_H
++
++#include <stddef.h>
++#include <string.h>
++
++#include <SDL3/SDL.h>
++
++#include "lang_es.h"
++#include "launcher_lang.h"
++
++enum { LANG_EN, LANG_PT, LANG_ES, LANG_COUNT };
++static const char* const kLangKeys[LANG_COUNT] = {"en", "pt", "es"};  // as launcher.txt names them
++
++// The text in a language: English as written, or its translation if there is one.
++static const char* tg_text(int lang, const char* en) {
++  const char* const (*words)[2] = lang == LANG_PT ? kPortuguese : kSpanish;
++  size_t count = lang == LANG_PT ? SDL_arraysize(kPortuguese) : lang == LANG_ES ? SDL_arraysize(kSpanish) : 0;
++  for(size_t i = 0; i < count; i++) if(strcmp(words[i][0], en) == 0) return words[i][1];
++  return en;
++}
++
++// Until one is chosen: the computer's language if it's one of these, else English.
++static int tg_system_lang(void) {
++  int lang = LANG_EN, n = 0;
++  SDL_Locale** locales = SDL_GetPreferredLocales(&n);
++  for(int k = 0; locales && n > 0 && k < LANG_COUNT; k++) if(strcmp(locales[0]->language, kLangKeys[k]) == 0) lang = k;
++  SDL_free(locales);
++  return lang;
++}
++
++// SDL's 8x8 font stops short of the accented letters Portuguese and Spanish need, so these are
++// drawn here in the same style: the font's own lower-case letter with an accent in the two
++// empty rows above it (or a cedilla in the empty row below). One byte per row, leftmost pixel
++// in the top bit.
++#define A_BODY 0x78, 0x0C, 0x7C, 0xCC, 0x76, 0x00
++#define E_BODY 0x78, 0xCC, 0xFC, 0xC0, 0x78, 0x00
++#define I_BODY 0x70, 0x30, 0x30, 0x30, 0x78, 0x00
++#define N_BODY 0xF8, 0xCC, 0xCC, 0xCC, 0xCC, 0x00
++#define O_BODY 0x78, 0xCC, 0xCC, 0xCC, 0x78, 0x00
++#define U_BODY 0xCC, 0xCC, 0xCC, 0xCC, 0x76, 0x00
++#define ACUTE 0x18, 0x30
++#define GRAVE 0x60, 0x30
++#define CIRCUMFLEX 0x30, 0x48
++#define TILDE 0x76, 0xDC
++static const struct { Uint32 cp; Uint8 rows[8]; } kAccented[] = {
++  {0xE1, {ACUTE, A_BODY}}, {0xE0, {GRAVE, A_BODY}}, {0xE2, {CIRCUMFLEX, A_BODY}}, {0xE3, {TILDE, A_BODY}},
++  {0xE9, {ACUTE, E_BODY}}, {0xEA, {CIRCUMFLEX, E_BODY}}, {0xED, {ACUTE, I_BODY}}, {0xF1, {TILDE, N_BODY}},
++  {0xF3, {ACUTE, O_BODY}}, {0xF4, {CIRCUMFLEX, O_BODY}}, {0xF5, {TILDE, O_BODY}},
++  {0xFA, {ACUTE, U_BODY}}, {0xFC, {0x00, 0xCC, U_BODY}},
++  {0xE7, {0x00, 0x00, 0x78, 0xCC, 0xC0, 0xCC, 0x78, 0x30}},
++};
++
++// Draws UTF-8 text with the debug font at (x, y) in font pixels, in the current colour.
++static void tg_debug_text(SDL_Renderer* renderer, float x, float y, const char* s) {
++  char plain[512];
++  int n = 0;
++  struct { int at, glyph; } marks[64];
++  int nmarks = 0;
++  Uint32 cp;
++  while(n < (int) sizeof(plain) - 1 && (cp = SDL_StepUTF8(&s, NULL)) != 0) {
++    if(cp < 128) { plain[n++] = (char) cp; continue; }
++    int g = -1;
++    for(int k = 0; k < (int) SDL_arraysize(kAccented); k++) if(kAccented[k].cp == cp) g = k;
++    if(g >= 0 && nmarks < (int) SDL_arraysize(marks)) marks[nmarks++].at = n, marks[nmarks - 1].glyph = g;
++    plain[n++] = g >= 0 ? ' ' : '?';
++  }
++  plain[n] = 0;
++  SDL_RenderDebugText(renderer, x, y, plain);
++  for(int m = 0; m < nmarks; m++) {
++    const Uint8* rows = kAccented[marks[m].glyph].rows;
++    for(int ry = 0; ry < 8; ry++)
++      for(int rx = 0; rx < 8; rx++)
++        if(rows[ry] & (0x80 >> rx)) {
++          SDL_FRect r = {x + marks[m].at * 8 + rx, y + ry, 1, 1};
++          SDL_RenderFillRect(renderer, &r);
++        }
++  }
++}
++
++// Letters in UTF-8 text (accented letters take two bytes but one letter's room).
++static int tg_letters(const char* s) {
++  int n = 0;
++  for(; *s; s++) n += ((unsigned char) *s & 0xC0) != 0x80;
++  return n;
++}
++
++#endif
+diff --git a/src/lang_es.h b/src/lang_es.h
+new file mode 100644
+index 0000000..fca0398
+--- /dev/null
++++ b/src/lang_es.h
+@@ -0,0 +1,248 @@
++// The launcher's and the options menu's words in Spanish, keyed by the English text they
++// replace (see launcher_lang.h for the Portuguese). Text that isn't here stays English.
++//
++// Room for each line: about 24 letters on the file card and the help panel titles, 12 on Top
++// Gear 3000's two file buttons, 77 in the footer; in the options menu, 22 for a name and 26
++// for a value.
++
++static const char* const kSpanish[][2] = {
++  // Option groups, names and values
++  {"Display", "Pantalla"},
++  {"Fullscreen", "Pantalla completa"},
++  {"Aspect", "Proporción"},
++  {"Filter", "Filtro"},
++  {"Integer scaling", "Escala entera"},
++  {"Colours", "Colores"},
++  {"Widescreen", "Panorámico"},
++  {"2P side by side", "2J lado a lado"},
++  {"Tall road", "Carretera alta"},
++  {"Full-screen view", "Vista completa"},
++  {"1P full view", "1J a pantalla completa"},
++  {"Map", "Mapa"},
++  {"Speed and time", "Velocidad y tiempo"},
++  {"Motion", "Movimiento"},
++  {"Smooth motion", "Movimiento suave"},
++  {"High frame rate", "Más imágenes/segundo"},
++  {"Camera smoothing", "Cámara suave"},
++  {"Ghost car", "Auto fantasma"},
++  {"Your best times", "Tus mejores tiempos"},
++  {"Auto-save", "Autoguardado"},
++  {"Rumble", "Vibración"},
++  {"Keep music whole", "Música completa"},
++  {"Racing wheel", "Volante"},
++  {"Analog steering", "Dirección analógica"},
++  {"Cheats", "Trucos"},
++  {"Infinite fuel", "Combustible infinito"},
++  {"Off", "No"},
++  {"On", "Sí"},
++  {"4:3 TV", "4:3, de tele"},
++  {"8:7 pixels", "8:7, de píxeles"},
++  {"Sharp", "Nítido"},
++  {"Smooth", "Suave"},
++  {"Scanlines", "Líneas de tele"},
++  {"Exact", "Exactos"},
++  {"As on a TV", "Como en la tele"},
++  {"With rival", "Con rival"},
++  {"Bottom", "Abajo"},
++  {"Top", "Arriba"},
++  {"Tab menu", "menú Tab"},
++  {"In game: %s", "En el juego: %s"},
++
++  // Option help
++  {"Start in fullscreen. Esc leaves it while you play.",
++   "Empieza en pantalla completa. Con Esc se sale de ella mientras juegas."},
++  {"Wait for the display's refresh before showing each picture, so it never tears. The game runs at the same speed either way.",
++   "Espera al refresco de la pantalla antes de mostrar cada imagen, para que nunca salga cortada. El juego va a la misma velocidad de todas formas."},
++  {"4:3 is the shape a TV showed. 8:7 keeps the SNES pixels square.",
++   "4:3 es la forma que se veía en una tele. 8:7 deja cuadrados los píxeles de la SNES."},
++  {"Sharp pixels, sharp-bilinear (smooth edges without uneven pixels), or TV scanlines.",
++   "Píxeles nítidos, con los bordes suavizados y todos iguales, o con las líneas de una tele de tubo."},
++  {"Scale the picture by whole numbers only, for perfectly even pixels.",
++   "Agranda la imagen solo por números enteros, para que todos los píxeles queden iguales."},
++  {"Exact SNES colours, or the deeper, richer colours a CRT TV showed.",
++   "Los colores exactos de la SNES, o los más intensos que daba una tele de tubo."},
++  {"Races fill a wide screen: the road and scenery carry on past the original edges.",
++   "Las carreras llenan una pantalla ancha: la carretera y el paisaje siguen más allá de los bordes originales."},
++  {"With widescreen on, the two players' views sit side by side, each the full height of the screen.",
++   "Con el panorámico, las vistas de los dos jugadores van una al lado de la otra, cada una con toda la altura de la pantalla."},
++  {"In 1-player races the road is drawn twice as tall, as if seen from higher up: more road ahead, less sky. Your car and the dashboard stay where they are.",
++   "En las carreras de un jugador, la carretera es el doble de alta, como vista desde más arriba: más carretera y menos cielo. Tu auto y el tablero no se mueven."},
++  {"Your 1-player view fills the screen instead of sharing it with the computer's. Tall road: more road. With rival: your rival stays in the bottom quarter.",
++   "Con un jugador, tu vista llena la pantalla, sin compartirla con la del rival. Carretera alta: se ve más carretera. Con rival: él se queda en el cuarto de abajo."},
++  {"Where the course map sits in full view: bottom left, or top left.",
++   "Dónde va el mapa del circuito en la vista completa: abajo a la izquierda o arriba a la izquierda."},
++  {"Where the speedometer and timer sit in full view: top right, or the bottom right corner.",
++   "Dónde van el velocímetro y el cronómetro en la vista completa: arriba a la derecha o abajo a la derecha."},
++  {"The race moves every frame instead of every third (in Top Gear 3000, every second frame), so the road and cars glide instead of stepping.",
++   "La carrera se mueve en cada imagen, y no en una de cada tres (en Top Gear 3000, de cada dos): la carretera y los autos se deslizan en vez de ir a saltos."},
++  {"On a 120 Hz or faster display, extra pictures are drawn between frames. Turns on smooth motion too.",
++   "En una pantalla de 120 Hz o más, se dibujan imágenes de más entre medias. Activa también el movimiento suave."},
++  {"Hills move the horizon gently, by half as much, instead of in sudden jumps. Top Gear: in the full-screen view. Top Gear 2 and 3000: in 1-player races.",
++   "En las cuestas, el horizonte se mueve la mitad y sin saltos. En Top Gear, con la vista completa; en Top Gear 2 y 3000, en las carreras de un jugador."},
++  {"Race against a see-through replay of your best race on each course.",
++   "Corre contra una repetición transparente de tu mejor carrera en cada circuito."},
++  {"The course preview's lap record shows your own best race time on that course, or NONE if you haven't raced it yet.",
++   "El récord que se ve antes de cada carrera es tu mejor tiempo en ese circuito, o NONE si aún no has corrido en él."},
++  {"Remember how far you got, so you don't need passwords.",
++   "Recuerda hasta dónde llegaste, para que no necesites contraseñas."},
++  {"Gamepad rumble when your car hits something and when nitro fires.",
++   "El mando vibra cuando tu auto choca y cuando usas el nitro."},
++  {"In the original, sound effects take over parts of the music and leave gaps in it. This keeps every part of the music playing under them.",
++   "En el original, los efectos de sonido tapan partes de la música y le dejan huecos. Con esto, la música sigue entera por debajo."},
++  {"Logitech G29 or similar: steering, pedals and gear paddles. Not yet tried on a real wheel. Set it up in the Tab menu.",
++   "Logitech G29 o parecido: dirección, pedales y levas. Aún no se ha probado con uno de verdad. Se ajusta en el menú Tab."},
++  {"The car turns by as much as you turn the wheel or push the gamepad's left stick, not the original's all-or-nothing left and right.",
++   "El auto gira tanto como muevas el volante o el stick izquierdo, y no todo o nada como en el original."},
++  {"Your car never uses fuel, so you never need to stop in the pits. The tank stays as full as it started. Computer cars are unaffected.",
++   "Tu auto no gasta combustible, así que no tienes que parar en boxes. El tanque se queda como empezó. Los autos de la máquina no cambian."},
++
++  // Game tabs, the file card and its buttons
++  {"READY", "LISTO"},
++  {"SET UP", "SIN ROM"},
++  {"GAME ROM", "ROM DEL JUEGO"},
++  {"DSP-4 FIRMWARE", "FIRMWARE DSP-4"},
++  {"None chosen", "Ninguno"},
++  {"Verified: USA cartridge", "Correcta: cartucho USA"},
++  {"Needed: your own dump", "Falta: tu propia copia"},
++  {"Verified: DSP-4 program", "Correcto: chip DSP-4"},
++  {"Optional: built in", "Opcional: ya incluido"},
++  {"Choosing...", "Eligiendo..."},
++  {"ROM file", "Abrir ROM"},
++  {"DSP-4 file", "Abrir DSP-4"},
++  {"Change ROM", "Cambiar ROM"},
++  {"Choose ROM", "Elegir ROM"},
++
++  // The help panel
++  {"Choose a game", "Elige un juego"},
++  {"ready", "listo"},
++  {"not set up", "sin ROM"},
++  {"Left and right switch games.", "Izquierda y derecha cambian de juego."},
++  {"Step 1: the ROM", "Paso 1: la ROM"},
++  {"Your own unmodified dump of the USA cartridge (.sfc or .smc). You can also drop any game's files on this window.",
++   "Tu propia copia, sin modificar, del cartucho americano (.sfc o .smc). También puedes soltar en esta ventana los archivos de cualquiera de los juegos."},
++  {"Optional: DSP-4 firmware", "Opcional: firmware DSP-4"},
++  {"The cartridge's DSP-4 chip is built in. If you have its 8192-byte dump (dsp4.bin), the chip can run from it instead.",
++   "El chip DSP-4 del cartucho ya viene incluido. Si tienes su copia de 8192 bytes (dsp4.bin), puede funcionar con ella."},
++  {"Ready", "Listo"},
++  {"Starts the game with these options. Tab (or the gamepad's guide button) opens the options menu while you play.",
++   "Empieza el juego con estas opciones. Mientras juegas, Tab (o el botón guía del mando) abre el menú de opciones."},
++  {"Not ready yet", "Aún no está listo"},
++  {"Choose this game's ROM first.", "Elige antes la ROM de este juego."},
++  {"Language", "Idioma"},
++  {"English, Portuguese (Brazil) or Spanish. Left and right choose; the gamepad's Y button or the L key switches from anywhere.",
++   "Inglés, portugués de Brasil o español. Izquierda y derecha eligen; el botón Y del mando o la tecla L lo cambian desde cualquier sitio."},
++
++  // Notes at the bottom
++  {"%s ROM added: ready to play.", "ROM de %s añadida: ya se puede jugar."},
++  {"DSP-4 firmware added: Top Gear 3000 is ready.", "Firmware DSP-4 añadido: Top Gear 3000 está listo."},
++  {"DSP-4 firmware added. Now the Top Gear 3000 ROM.", "Firmware DSP-4 añadido. Ahora, la ROM de Top Gear 3000."},
++  {"That file couldn't be read.", "No se pudo leer ese archivo."},
++  {"That 8 KB file isn't Top Gear 3000's DSP-4 firmware.", "Ese archivo de 8 KB no es el firmware DSP-4 de Top Gear 3000."},
++  {"That isn't an unmodified Top Gear, Top Gear 2 or Top Gear 3000 (USA) file.",
++   "No es una copia sin modificar de Top Gear, Top Gear 2 o Top Gear 3000 (USA)."},
++  {"Couldn't start %s (%s).", "No se pudo abrir %s (%s)."},
++  {"D-pad: choose   A: change   L/R: game   Start: play   B: quit",
++   "Cruceta: elige   A: cambia   L/R: juego   Start: juega   B: sale"},
++  {"Arrows: choose   Enter: change   PgUp/PgDn: game   Space: play   Esc: quit",
++   "Flechas: elige  Enter: cambia  RePág/AvPág: juego  Espacio: juega  Esc: sale"},
++
++  // The options menu in the game: titles and hints
++  {"OPTIONS", "OPCIONES"},
++  {"PLAYER 1 KEYS", "TECLAS DEL JUGADOR 1"},
++  {"PLAYER 2 KEYS", "TECLAS DEL JUGADOR 2"},
++  {"GAMEPAD CONTROLS (BOTH PADS)", "BOTONES (LOS DOS MANDOS)"},
++  {"Up/Down choose, Enter or Left/Right change, Tab closes", "Arriba/Abajo: elige   Enter: cambia   Tab: cierra"},
++  {"Enter: change, Esc: back", "Enter: cambia   Esc: vuelve"},
++  {"press a key (Esc: cancel)", "pulsa una tecla (Esc: cancela)"},
++  {"press a button", "pulsa un botón"},
++  {"Back", "Volver"},
++
++  // ...its items (those named as in the launcher are above)
++  {"Back to the game", "Volver al juego"},
++  {"Display filter", "Filtro"},
++  {"  Map", "  Mapa"},
++  {"  Speed and time", "  Velocidad y tiempo"},
++  {"Fast forward", "Avance rápido"},
++  {"Racing wheel set-up...", "Ajustar el volante..."},
++  {"Swap gamepads", "Intercambiar mandos"},
++  {"Player 1 keys...", "Teclas del jugador 1..."},
++  {"Player 2 keys...", "Teclas del jugador 2..."},
++  {"Gamepad controls...", "Botones del mando..."},
++  {"Reset the game", "Reiniciar el juego"},
++  {"Quit", "Salir"},
++
++  // ...and their values
++  {"on", "sí"},
++  {"off", "no"},
++  {"top", "arriba"},
++  {"bottom", "abajo"},
++  {"4:3 (TV)", "4:3 (tele)"},
++  {"8:7 (square pixels)", "8:7 (píxeles cuadrados)"},
++  {"sharp", "nítido"},
++  {"sharp-bilinear", "suave"},
++  {"scanlines", "líneas de tele"},
++  {"exact", "exactos"},
++  {"as on a TV", "como en la tele"},
++  {"on, with rival", "sí, con rival"},
++  {"on, tall road", "sí, carretera alta"},
++  {"on (experimental)", "sí (experimental)"},
++  {"on, none found", "sí, pero no se encuentra"},
++  {"off (experimental)", "no (experimental)"},
++  {"not with --original", "no con --original"},
++  {"Top Gear only", "solo en Top Gear"},
++  {"Top Gear 2 only", "solo en Top Gear 2"},
++  {"%dx (hold %s)", "%dx (mantén %s)"},
++  {"P1: %s", "J1: %s"},
++  {"none", "ninguno"},
++
++  // The racing wheel page
++  {"RACING WHEEL (EXPERIMENTAL)", "VOLANTE (EXPERIMENTAL)"},
++  {"Enter: learn it, Left/Right: change, Esc: back", "Enter: aprende   Izquierda/Derecha: cambia   Esc: vuelve"},
++  {"Wheel: %s", "Volante: %s"},
++  {"none found", "no se encuentra ninguno"},
++  {"turn the racing wheel on first", "actívalo antes en el menú"},
++  {"Steering", "Dirección"},
++  {"Gas pedal", "Acelerador"},
++  {"Brake pedal", "Freno"},
++  {"  Full lock at", "  Giro completo al"},
++  {"  Dead zone", "  Zona muerta"},
++  {"  Pedals press at", "  El pedal cuenta al"},
++  {"  Centring spring", "  Fuerza al centrar"},
++  {"Next item", "Objeto siguiente"},
++  {"Previous item", "Objeto anterior"},
++  {"Fire / use item", "Usar el objeto"},
++  {"Shift up", "Subir marcha"},
++  {"Shift down", "Bajar marcha"},
++  {"axis %d%s", "eje %d%s"},
++  {"button %d%s", "botón %d%s"},
++  {"  (pressed)", "  (pulsado)"},
++  {"%d%% of the turn", "%d%% de la vuelta"},
++  {" (no force feedback)", " (sin fuerza en el volante)"},
++  {"turn the wheel right (Esc: cancel)", "gira el volante a la derecha (Esc: cancela)"},
++  {"floor the pedal (Esc: cancel)", "pisa el pedal a fondo (Esc: cancela)"},
++  {"press a wheel button (Esc: cancel)", "pulsa un botón del volante (Esc: cancela)"},
++
++  // The SNES buttons, on the controls pages
++  {"UP", "ARRIBA"},
++  {"DOWN", "ABAJO"},
++  {"LEFT", "IZQUIERDA"},
++  {"RIGHT", "DERECHA"},
++  {"FAST", "AVANCE"},
++
++  // The window's title
++  {", integer scale", ", escala entera"},
++  {", smooth motion", ", movimiento suave"},
++  {", full-screen view with rival", ", vista completa con rival"},
++  {", full-screen view (tall road)", ", vista completa (carretera alta)"},
++  {", full-screen view", ", vista completa"},
++  {", rumble", ", vibración"},
++  {", widescreen", ", panorámico"},
++  {", tall road", ", carretera alta"},
++  {", side by side", ", lado a lado"},
++  {", ghost car", ", auto fantasma"},
++  {", your best times", ", tus mejores tiempos"},
++  {", infinite fuel", ", combustible infinito"},
++  {", music kept whole", ", música completa"},
++  {", auto-save", ", autoguardado"},
++  {", high frame rate", ", más imágenes por segundo"},
++};
+diff --git a/src/launcher.c b/src/launcher.c
+index 6c5fe57..c2ff7fb 100644
+--- a/src/launcher.c
++++ b/src/launcher.c
+@@ -9,8 +9,8 @@
+ // in settings.txt (in the settings folder), so the game starts with them and its own
+ // options menu (Tab) still changes them. The chosen files are remembered in launcher.txt.
+ //
+-// The launcher speaks English or Brazilian Portuguese (launcher_lang.h): the flags at the
+-// top right switch, and launcher.txt remembers the choice ("lang en" or "lang pt").
++// The launcher speaks English, Brazilian Portuguese or Spanish (lang.h): the flags at the
++// top right switch, and launcher.txt remembers the choice ("lang en", "lang pt" or "lang es").
+ 
+ #include <stdio.h>
+ #include <string.h>
+@@ -18,7 +18,7 @@
+ #include <SDL3/SDL.h>
+ #include <SDL3/SDL_main.h>
+ 
+-#include "launcher_lang.h"
++#include "lang.h"
+ #include "launcher_start.h"
+ #include "launcher_start_pt.h"
+ #include "launcher_logo.h"
+@@ -119,9 +119,6 @@ static const Option kOptions[O_COUNT] = {
+ // flags (so Up from the tabs reaches them).
+ enum { F_TAB = 0, F_ROM, F_DSP, F_OPTION0, F_PLAY = F_OPTION0 + O_COUNT, F_LANG, F_COUNT };
+ 
+-enum { LANG_EN, LANG_PT, LANG_COUNT };
+-static const char* const kLangKeys[LANG_COUNT] = {"en", "pt"};
+-
+ static struct {
+   SDL_Window* window;
+   SDL_Renderer* renderer;
+@@ -150,17 +147,12 @@ static struct {
+   Uint64 nextRepeat;
+   SDL_Texture* logo[TG_GAME_COUNT];  // each game's logo (built in, or a logo.bmp / logo2.bmp / logo3.bmp next to the launcher)
+   SDL_Texture* playWord[LANG_COUNT];  // "START" and "INICIAR", drawn in the logo's style
+-  int lang;  // LANG_EN or LANG_PT
++  int lang;  // LANG_EN, LANG_PT or LANG_ES
+   bool langSaved;  // launcher.txt names a language
+ } L;
+ 
+-// The text in the chosen language: English as written, or its Portuguese from launcher_lang.h.
+-static const char* T(const char* en) {
+-  if(L.lang == LANG_PT) {
+-    for(size_t i = 0; i < SDL_arraysize(kPortuguese); i++) if(strcmp(kPortuguese[i][0], en) == 0) return kPortuguese[i][1];
+-  }
+-  return en;
+-}
++// The text in the chosen language.
++static const char* T(const char* en) { return tg_text(L.lang, en); }
+ 
+ static void note(bool good, const char* s) {
+   snprintf(L.message, sizeof(L.message), "%s", T(s));
+@@ -563,71 +555,16 @@ static void panel(float x, float y, float w, float h, Rgb c, Uint8 a) {
+   fill(x + w - 3, y + h - 3, 2, 2, c, a);
+ }
+ 
+-// SDL's 8x8 font stops short of the accented letters Portuguese needs, so these are drawn
+-// here in the same style: the font's own lower-case letter with an accent in the two empty
+-// rows above it (or a cedilla in the empty row below). One byte per row, leftmost pixel in
+-// the top bit.
+-#define A_BODY 0x78, 0x0C, 0x7C, 0xCC, 0x76, 0x00
+-#define E_BODY 0x78, 0xCC, 0xFC, 0xC0, 0x78, 0x00
+-#define I_BODY 0x70, 0x30, 0x30, 0x30, 0x78, 0x00
+-#define O_BODY 0x78, 0xCC, 0xCC, 0xCC, 0x78, 0x00
+-#define U_BODY 0xCC, 0xCC, 0xCC, 0xCC, 0x76, 0x00
+-#define ACUTE 0x18, 0x30
+-#define GRAVE 0x60, 0x30
+-#define CIRCUMFLEX 0x30, 0x48
+-#define TILDE 0x76, 0xDC
+-static const struct { Uint32 cp; Uint8 rows[8]; } kAccented[] = {
+-  {0xE1, {ACUTE, A_BODY}}, {0xE0, {GRAVE, A_BODY}}, {0xE2, {CIRCUMFLEX, A_BODY}}, {0xE3, {TILDE, A_BODY}},
+-  {0xE9, {ACUTE, E_BODY}}, {0xEA, {CIRCUMFLEX, E_BODY}}, {0xED, {ACUTE, I_BODY}},
+-  {0xF3, {ACUTE, O_BODY}}, {0xF4, {CIRCUMFLEX, O_BODY}}, {0xF5, {TILDE, O_BODY}},
+-  {0xFA, {ACUTE, U_BODY}}, {0xFC, {0x00, 0xCC, U_BODY}},
+-  {0xE7, {0x00, 0x00, 0x78, 0xCC, 0xC0, 0xCC, 0x78, 0x30}},
+-};
+-
+-// Draws UTF-8 text with the debug font at (x, y) in font pixels, in the current colour.
+-static void debugText(float x, float y, const char* s) {
+-  char plain[512];
+-  int n = 0;
+-  struct { int at, glyph; } marks[64];
+-  int nmarks = 0;
+-  Uint32 cp;
+-  while(n < (int) sizeof(plain) - 1 && (cp = SDL_StepUTF8(&s, NULL)) != 0) {
+-    if(cp < 128) { plain[n++] = (char) cp; continue; }
+-    int g = -1;
+-    for(int k = 0; k < (int) SDL_arraysize(kAccented); k++) if(kAccented[k].cp == cp) g = k;
+-    if(g >= 0 && nmarks < (int) SDL_arraysize(marks)) marks[nmarks++].at = n, marks[nmarks - 1].glyph = g;
+-    plain[n++] = g >= 0 ? ' ' : '?';
+-  }
+-  plain[n] = 0;
+-  SDL_RenderDebugText(L.renderer, x, y, plain);
+-  for(int m = 0; m < nmarks; m++) {
+-    const Uint8* rows = kAccented[marks[m].glyph].rows;
+-    for(int ry = 0; ry < 8; ry++)
+-      for(int rx = 0; rx < 8; rx++)
+-        if(rows[ry] & (0x80 >> rx)) {
+-          SDL_FRect r = {x + marks[m].at * 8 + rx, y + ry, 1, 1};
+-          SDL_RenderFillRect(L.renderer, &r);
+-        }
+-  }
+-}
+-
+ static void text(float x, float y, float scale, Rgb c, const char* s) {
+   SDL_SetRenderScale(L.renderer, scale, scale);
+   color((Rgb) {0, 0, 0}, 140);
+-  debugText((x + scale * 0.5f) / scale, (y + scale * 0.5f) / scale, s);
++  tg_debug_text(L.renderer, (x + scale * 0.5f) / scale, (y + scale * 0.5f) / scale, s);
+   color(c, 255);
+-  debugText(x / scale, y / scale, s);
++  tg_debug_text(L.renderer, x / scale, y / scale, s);
+   SDL_SetRenderScale(L.renderer, 1, 1);
+ }
+ 
+-// Letters in UTF-8 text (accented letters take two bytes but one letter's room).
+-static int letters(const char* s) {
+-  int n = 0;
+-  for(; *s; s++) n += ((unsigned char) *s & 0xC0) != 0x80;
+-  return n;
+-}
+-
+-static float textWidth(const char* s, float scale) { return (float) letters(s) * 8 * scale; }
++static float textWidth(const char* s, float scale) { return (float) tg_letters(s) * 8 * scale; }
+ 
+ // Wrapped text within width; returns the height used.
+ static float wrapped(float x, float y, float w, float scale, Rgb c, const char* s) {
+@@ -724,7 +661,7 @@ static void loadLogo(void) {
+ }
+ 
+ // The Start button's word, drawn in the spirit of the Top Gear logo (launcher_start.h, and
+-// launcher_start_pt.h for Portuguese).
++// launcher_start_pt.h for Portuguese and Spanish, which share the word).
+ static SDL_Texture* startTexture(const unsigned char* art, int w, int h) {
+   SDL_Surface* s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, (void*) art, w * 4);
+   if(s == NULL) return NULL;
+@@ -807,12 +744,12 @@ static void drawRoad(Uint64 t) {
+   }
+ }
+ 
+-// --- The language switch: the US and Brazilian flags at the top right ------------------
++// --- The language switch: the US, Brazilian and Spanish flags at the top right ----------
+ 
+ #define FLAG_W 48.0f
+ #define FLAG_H 32.0f
+ #define LANG_Y 16.0f
+-static float flagX(int lang) { return VIEW_W - LEFT_X - 2 * FLAG_W - 10 + lang * (FLAG_W + 10); }
++static float flagX(int lang) { return VIEW_W - LEFT_X - LANG_COUNT * (FLAG_W + 10) + 10 + lang * (FLAG_W + 10); }
+ 
+ static void triangle(float x0, float y0, float x1, float y1, float x2, float y2, Rgb c) {
+   SDL_FColor fc = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1};
+@@ -862,22 +799,40 @@ static void flagBR(float x, float y) {
+   for(size_t k = 0; k < SDL_arraysize(kStars); k++) fill(cx + kStars[k][0] * r - 0.6f, cy + kStars[k][1] * r - 0.6f, 1.2f, 1.2f, white, 255);
+ }
+ 
++// The Spanish flag: red, yellow (twice as tall) and red, with the coat of arms made simple: a
++// shield between two columns, under a crown.
++static void flagES(float x, float y) {
++  const Rgb red = {170, 21, 27}, yellow = {241, 191, 0}, gold = {184, 134, 32}, white = {236, 236, 236};
++  fill(x, y, FLAG_W, FLAG_H, red, 255);
++  fill(x, y + FLAG_H / 4, FLAG_W, FLAG_H / 2, yellow, 255);
++  float cx = x + 13, cy = y + FLAG_H / 2;
++  fill(cx - 2.5f, cy - 5, 5, 2, gold, 255);
++  fill(cx - 3, cy - 3, 6, 6, red, 255);
++  fill(cx - 2, cy + 3, 4, 1.5f, red, 255);
++  fill(cx - 0.5f, cy - 3, 1, 6, gold, 255);
++  for(int k = -1; k <= 1; k += 2) {
++    fill(cx + k * 5.5f - 0.8f, cy - 3, 1.6f, 7, white, 255);
++    fill(cx + k * 5.5f - 1.3f, cy - 4, 2.6f, 1, gold, 255);
++  }
++}
++
+ static void drawLanguageSwitch(Uint64 t) {
+   bool focused = L.focus == F_LANG;
+-  float px = flagX(0) - 8, pw = 2 * FLAG_W + 26;
++  float px = flagX(0) - 8, pw = LANG_COUNT * (FLAG_W + 10) + 6;
+   panel(px, LANG_Y - 8, pw, FLAG_H + 16, focused ? kPanelHi : kBg, 200);
+   for(int k = 0; k < LANG_COUNT; k++) {
+     float x = flagX(k);
+     bool chosen = k == L.lang;
+     // The chosen flag gets a frame (orange and pulsing when the switch has the focus); the
+-    // other is dimmed.
++    // others are dimmed.
+     if(chosen) {
+       float pulse = focused ? 0.5f + 0.5f * SDL_sinf((float) t / 260.0f) : 0;
+       Rgb edge = focused ? (Rgb) {255, (Uint8) (120 + 76 * pulse), 64} : kText;
+       fill(x - 3, LANG_Y - 3, FLAG_W + 6, FLAG_H + 6, edge, 255);
+     }
+     if(k == LANG_EN) flagUS(x, LANG_Y);
+-    else flagBR(x, LANG_Y);
++    else if(k == LANG_PT) flagBR(x, LANG_Y);
++    else flagES(x, LANG_Y);
+     if(!chosen) fill(x, LANG_Y, FLAG_W, FLAG_H, kBg, 150);
+   }
+ }
+@@ -978,7 +933,7 @@ static void draw(void) {
+   } else if(L.focus == F_LANG) {
+     text(tx, ty, 2, kAccent2, T("Language"));
+     wrapped(tx, ty + 34, bw, 2, kText,
+-      T("English or Portuguese (Brazil). Left and right choose; the gamepad's Y button or the L key switches from anywhere."));
++      T("English, Portuguese (Brazil) or Spanish. Left and right choose; the gamepad's Y button or the L key switches from anywhere."));
+   } else if(gameReady(L.game)) {
+     text(tx, ty, 2, kAccent2, T("Ready"));
+     wrapped(tx, ty + 34, bw, 2, kText,
+@@ -1120,7 +1075,7 @@ static void direction(int dir) {
+   if(dir == 1) moveFocus(-1);
+   else if(dir == 2) moveFocus(1);
+   else if(L.focus == F_TAB) setGame(L.game + (dir == 3 ? -1 : 1));
+-  else if(L.focus == F_LANG) { if(L.lang != (dir == 3 ? LANG_EN : LANG_PT)) setLang(dir == 3 ? LANG_EN : LANG_PT); }
++  else if(L.focus == F_LANG) { int k = L.lang + (dir == 3 ? -1 : 1); if(k >= 0 && k < LANG_COUNT) setLang(k); }
+   else if(L.focus == F_DSP && dir == 3) L.focus = F_ROM;
+   else if(L.focus == F_ROM && dir == 4 && focusable(F_DSP)) L.focus = F_DSP;
+   else if(L.focus >= F_OPTION0 && L.focus < F_PLAY) change(L.focus - F_OPTION0, dir == 3 ? -1 : 1);
+@@ -1154,13 +1109,7 @@ int main(int argc, char** argv) {
+   tg_data_path(L.launcherPath, sizeof(L.launcherPath), "launcher.txt");
+   loadSettings();
+   findFiles();
+-  if(!L.langSaved) {
+-    // Until a flag is chosen: Portuguese if the computer prefers it, else English.
+-    int n = 0;
+-    SDL_Locale** locales = SDL_GetPreferredLocales(&n);
+-    if(locales && n > 0 && locales[0]->language && strcmp(locales[0]->language, "pt") == 0) L.lang = LANG_PT;
+-    SDL_free(locales);
+-  }
++  if(!L.langSaved) L.lang = tg_system_lang();  // until a flag is chosen
+   L.focus = nextStep();
+ 
+   if(!SDL_CreateWindowAndRenderer("Top Gear", VIEW_W, VIEW_H, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &L.window, &L.renderer)) {
+@@ -1172,13 +1121,13 @@ int main(int argc, char** argv) {
+   SDL_SetRenderDrawBlendMode(L.renderer, SDL_BLENDMODE_BLEND);
+   loadLogo();
+   L.playWord[LANG_EN] = startTexture(kStartArt, START_ART_W, START_ART_H);
+-  L.playWord[LANG_PT] = startTexture(kIniciarArt, INICIAR_ART_W, INICIAR_ART_H);
++  L.playWord[LANG_PT] = L.playWord[LANG_ES] = startTexture(kIniciarArt, INICIAR_ART_W, INICIAR_ART_H);
+ 
+   // For checking the layout without a display: SDL_VIDEO_DRIVER=offscreen
+   // TG_LAUNCHER_SHOT=out.bmp [TG_LAUNCHER_FOCUS=n] [TG_LAUNCHER_GAME=g] [TG_LAUNCHER_IMPORT=file]
+-  // [TG_LAUNCHER_LANG=en|pt] saves a picture and quits.
++  // [TG_LAUNCHER_LANG=en|pt|es] saves a picture and quits.
+   const char* shot = SDL_getenv("TG_LAUNCHER_SHOT");
+-  if(SDL_getenv("TG_LAUNCHER_LANG")) L.lang = strcmp(SDL_getenv("TG_LAUNCHER_LANG"), "pt") == 0 ? LANG_PT : LANG_EN;
++  for(int k = 0; k < LANG_COUNT; k++) if(SDL_getenv("TG_LAUNCHER_LANG") && strcmp(SDL_getenv("TG_LAUNCHER_LANG"), kLangKeys[k]) == 0) L.lang = k;
+   if(SDL_getenv("TG_LAUNCHER_GAME")) L.game = SDL_atoi(SDL_getenv("TG_LAUNCHER_GAME")) % NGAMES;
+   if(SDL_getenv("TG_LAUNCHER_FOCUS")) L.focus = SDL_atoi(SDL_getenv("TG_LAUNCHER_FOCUS"));
+   if(SDL_getenv("TG_LAUNCHER_IMPORT")) importFile(SDL_getenv("TG_LAUNCHER_IMPORT"));  // as if dropped
+diff --git a/src/launcher_lang.h b/src/launcher_lang.h
+index 71fb851..d213f15 100644
+--- a/src/launcher_lang.h
++++ b/src/launcher_lang.h
+@@ -125,8 +125,8 @@ static const char* const kPortuguese[][2] = {
+   {"Not ready yet", "Ainda não está pronto"},
+   {"Choose this game's ROM first.", "Escolha primeiro a ROM deste jogo."},
+   {"Language", "Idioma"},
+-  {"English or Portuguese (Brazil). Left and right choose; the gamepad's Y button or the L key switches from anywhere.",
+-   "Inglês ou português (Brasil). Esquerda e direita escolhem; o botão Y do controle ou a tecla L troca de qualquer lugar."},
++  {"English, Portuguese (Brazil) or Spanish. Left and right choose; the gamepad's Y button or the L key switches from anywhere.",
++   "Inglês, português (Brasil) ou espanhol. Esquerda e direita escolhem; o botão Y do controle ou a tecla L troca de qualquer lugar."},
+ 
+   // Notes at the bottom
+   {"%s ROM added: ready to play.", "ROM do %s adicionada: pronto para jogar."},
+diff --git a/src/main.c b/src/main.c
+index 5481d30..bf90c35 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -13,6 +13,7 @@
+ #include "coverage.h"
+ #include "game.h"
+ #include "input_script.h"
++#include "lang.h"
+ #include "port/port.h"
+ #include "rom.h"
+ #include "paths.h"
+@@ -116,9 +117,28 @@ static struct {
+   char progressPath[2400];
+   char password2Path[2400];  // Top Gear 2 auto-save: the last country's password
+   char settingsPath[2400];  // the options, remembered between sessions
++  int lang;  // the options menu's language: LANG_EN or LANG_ES (it isn't in Portuguese yet)
+   int recordedWide;
+ } app;
+ 
++// The options menu's text in the chosen language.
++static const char* T(const char* en) { return tg_text(app.lang, en); }
++
++// The language chosen in the launcher (launcher.txt), else the computer's.
++static void loadLanguage(void) {
++  int lang = tg_system_lang();
++  char path[2400];
++  char* text = tg_data_path(path, sizeof(path), "launcher.txt") ? SDL_LoadFile(path, NULL) : NULL;
++  if(text) {
++    char key[8];
++    const char* line = strncmp(text, "lang ", 5) == 0 ? text : strstr(text, "\nlang ");
++    if(line && sscanf(line, " lang %7s", key) == 1)
++      for(int k = 0; k < LANG_COUNT; k++) if(strcmp(key, kLangKeys[k]) == 0) lang = k;
++    SDL_free(text);
++  }
++  app.lang = lang == LANG_ES ? LANG_ES : LANG_EN;
++}
++
+ // Top Gear 1 first; Top Gear 2 and 3000 run too when they are the ROM found (or given).
+ static const char* defaultRomNames[] = {"Top Gear (USA).sfc", "Top Gear (USA).smc", "topgear.sfc",
+                                         "Top Gear 2 (USA).sfc", "Top Gear 3000 (USA).sfc"};
+@@ -613,20 +633,21 @@ static bool* tallSetting(void) { return app.gameId == TG_GAME_TOPGEAR ? &app.tal
+ 
+ static void updateTitle(void) {
+   saveSettings();
+-  char title[192];
+-  snprintf(title, sizeof(title), "%s  |  %s, %s%s%s%s%s", tg_games[app.gameId].name, aspectNames[app.aspect], filterNames[app.filter],
+-           app.integerScale ? ", integer scale" : "",
+-           app.smooth && app.smoothOk ? ", smooth motion" : "",
+-           app.fullView && !app.plain ? (app.rivalView ? ", full-screen view with rival" : app.tallRoad ? ", full-screen view (tall road)" : ", full-screen view") : "", app.rumble ? ", rumble" : "");
+-  if(app.wide && app.wideOk) SDL_strlcat(title, ", widescreen", sizeof(title));
+-  if(app.tallRoad2 && app.plain && app.wideOk) SDL_strlcat(title, ", tall road", sizeof(title));
+-  if(app.sideBySide && app.extrasOk) SDL_strlcat(title, ", side by side", sizeof(title));
+-  if(app.ghost && app.ghostOk) SDL_strlcat(title, ", ghost car", sizeof(title));
+-  if(app.bestTimes && app.wideOk && app.gameId == TG_GAME_TOPGEAR) SDL_strlcat(title, ", your best times", sizeof(title));
+-  if(app.infiniteFuel && app.wideOk) SDL_strlcat(title, ", infinite fuel", sizeof(title));
+-  if(app.keepMusic && app.keepMusicOk) SDL_strlcat(title, ", music kept whole", sizeof(title));
+-  if(app.autoSave && app.extrasOk) SDL_strlcat(title, ", auto-save", sizeof(title));
+-  if(app.highFps && app.highFpsOk) SDL_strlcat(title, ", high frame rate", sizeof(title));
++  char title[384];
++  snprintf(title, sizeof(title), "%s  |  %s, %s%s%s%s%s", tg_games[app.gameId].name, T(aspectNames[app.aspect]), T(filterNames[app.filter]),
++           app.integerScale ? T(", integer scale") : "",
++           app.smooth && app.smoothOk ? T(", smooth motion") : "",
++           app.fullView && !app.plain ? T(app.rivalView ? ", full-screen view with rival" : app.tallRoad ? ", full-screen view (tall road)" : ", full-screen view") : "",
++           app.rumble ? T(", rumble") : "");
++  if(app.wide && app.wideOk) SDL_strlcat(title, T(", widescreen"), sizeof(title));
++  if(app.tallRoad2 && app.plain && app.wideOk) SDL_strlcat(title, T(", tall road"), sizeof(title));
++  if(app.sideBySide && app.extrasOk) SDL_strlcat(title, T(", side by side"), sizeof(title));
++  if(app.ghost && app.ghostOk) SDL_strlcat(title, T(", ghost car"), sizeof(title));
++  if(app.bestTimes && app.wideOk && app.gameId == TG_GAME_TOPGEAR) SDL_strlcat(title, T(", your best times"), sizeof(title));
++  if(app.infiniteFuel && app.wideOk) SDL_strlcat(title, T(", infinite fuel"), sizeof(title));
++  if(app.keepMusic && app.keepMusicOk) SDL_strlcat(title, T(", music kept whole"), sizeof(title));
++  if(app.autoSave && app.extrasOk) SDL_strlcat(title, T(", auto-save"), sizeof(title));
++  if(app.highFps && app.highFpsOk) SDL_strlcat(title, T(", high frame rate"), sizeof(title));
+   SDL_SetWindowTitle(app.window, title);
+ }
+ 
+@@ -1167,41 +1188,49 @@ static void rebind(int button, bool pad, int player, int code) {
+ 
+ static const char* onOff(bool on) { return on ? "on" : "off"; }
+ 
++// One line of the menu: an item and its value, in two columns.
++static void menuLine(char* out, size_t size, const char* name, const char* value) {
++  name = T(name);
++  int gap = (app.lang == LANG_EN ? 19 : 22) - tg_letters(name);
++  snprintf(out, size, "%s%*s%s", name, gap < 1 ? 1 : gap, "", T(value));
++}
++
+ static void menuItemText(int i, char* out, size_t size) {
++  char v[96];
+   switch(i) {
+-    case MI_RESUME: snprintf(out, size, "Back to the game"); break;
+-    case MI_ASPECT: snprintf(out, size, "Aspect             %s", aspectNames[app.aspect]); break;
+-    case MI_FILTER: snprintf(out, size, "Display filter     %s", filterNames[app.filter]); break;
+-    case MI_INTEGER: snprintf(out, size, "Integer scaling    %s", onOff(app.integerScale)); break;
+-    case MI_FULLSCREEN: snprintf(out, size, "Fullscreen         %s", onOff(app.fullscreen)); break;
+-    case MI_WIDE: snprintf(out, size, "Widescreen         %s", onOff(app.wide)); break;
++    case MI_RESUME: snprintf(out, size, "%s", T("Back to the game")); break;
++    case MI_ASPECT: menuLine(out, size, "Aspect", aspectNames[app.aspect]); break;
++    case MI_FILTER: menuLine(out, size, "Display filter", filterNames[app.filter]); break;
++    case MI_INTEGER: menuLine(out, size, "Integer scaling", onOff(app.integerScale)); break;
++    case MI_FULLSCREEN: menuLine(out, size, "Fullscreen", onOff(app.fullscreen)); break;
++    case MI_WIDE: menuLine(out, size, "Widescreen", onOff(app.wide)); break;
+     case MI_FULLVIEW:
+-      if(app.gameId != TG_GAME_TOPGEAR) { snprintf(out, size, "Tall road          %s", app.wideOk ? onOff(app.tallRoad2) : "not with --original"); break; }
+-      snprintf(out, size, "Full-screen view   %s", !app.fullView ? "off" : app.rivalView ? "on, with rival" : app.tallRoad ? "on, tall road" : "on"); break;
+-    case MI_MAPPOS: snprintf(out, size, "  Map              %s", app.mapTop ? "top" : "bottom"); break;
+-    case MI_SPEEDPOS: snprintf(out, size, "  Speed and time   %s", app.speedBottom ? "bottom" : "top"); break;
+-    case MI_CAMERA: snprintf(out, size, "Camera smoothing   %s", app.wideOk ? onOff(app.camSmooth) : "not with --original"); break;
+-    case MI_SIDE: snprintf(out, size, "2P side by side    %s", onOff(app.sideBySide)); break;
+-    case MI_SMOOTH: snprintf(out, size, "Smooth motion      %s", onOff(app.smooth)); break;
+-    case MI_HIGHFPS: snprintf(out, size, "High frame rate    %s", app.highFpsOk ? onOff(app.highFps) : "Top Gear only"); break;
+-    case MI_VSYNC: snprintf(out, size, "VSync              %s", onOff(app.vsync)); break;
+-    case MI_FAST: snprintf(out, size, "Fast forward       %dx (hold %s)", app.fastSpeed, fastKeyName()); break;
+-    case MI_GHOST: snprintf(out, size, "Ghost car          %s", onOff(app.ghost)); break;
+-    case MI_BEST: snprintf(out, size, "Your best times    %s", app.gameId != TG_GAME_TOPGEAR ? "Top Gear only" : app.wideOk ? onOff(app.bestTimes) : "not with --original"); break;
+-    case MI_FUEL: snprintf(out, size, "Infinite fuel      %s", app.wideOk ? onOff(app.infiniteFuel) : "not with --original"); break;
+-    case MI_AUTOSAVE: snprintf(out, size, "Auto-save          %s", onOff(app.autoSave)); break;
+-    case MI_COLOUR: snprintf(out, size, "Colours            %s", app.tvColour ? "as on a TV" : "exact"); break;
+-    case MI_RUMBLE: snprintf(out, size, "Rumble             %s", onOff(app.rumble)); break;
+-    case MI_MUSIC: snprintf(out, size, "Keep music whole   %s", app.keepMusicOk ? onOff(app.keepMusic) : "Top Gear 2 only"); break;
+-    case MI_ANALOG: snprintf(out, size, "Analog steering    %s", app.wideOk ? onOff(app.analogSteer) : "not with --original"); break;
+-    case MI_WHEEL: snprintf(out, size, "Racing wheel       %s", app.wheelOn ? (app.wheel ? "on (experimental)" : "on, none found") : "off (experimental)"); break;
+-    case MI_WHEELSET: snprintf(out, size, "Racing wheel set-up..."); break;
+-    case MI_SWAP: snprintf(out, size, "Swap gamepads      P1: %s", app.pads[0] ? SDL_GetGamepadName(app.pads[0]) : "none"); break;
+-    case MI_KEYS: snprintf(out, size, "Player 1 keys..."); break;
+-    case MI_KEYS2: snprintf(out, size, "Player 2 keys..."); break;
+-    case MI_PADS: snprintf(out, size, "Gamepad controls..."); break;
+-    case MI_RESET: snprintf(out, size, "Reset the game"); break;
+-    case MI_QUIT: snprintf(out, size, "Quit"); break;
++      if(app.gameId != TG_GAME_TOPGEAR) { menuLine(out, size, "Tall road", app.wideOk ? onOff(app.tallRoad2) : "not with --original"); break; }
++      menuLine(out, size, "Full-screen view", !app.fullView ? "off" : app.rivalView ? "on, with rival" : app.tallRoad ? "on, tall road" : "on"); break;
++    case MI_MAPPOS: menuLine(out, size, "  Map", app.mapTop ? "top" : "bottom"); break;
++    case MI_SPEEDPOS: menuLine(out, size, "  Speed and time", app.speedBottom ? "bottom" : "top"); break;
++    case MI_CAMERA: menuLine(out, size, "Camera smoothing", app.wideOk ? onOff(app.camSmooth) : "not with --original"); break;
++    case MI_SIDE: menuLine(out, size, "2P side by side", onOff(app.sideBySide)); break;
++    case MI_SMOOTH: menuLine(out, size, "Smooth motion", onOff(app.smooth)); break;
++    case MI_HIGHFPS: menuLine(out, size, "High frame rate", app.highFpsOk ? onOff(app.highFps) : "Top Gear only"); break;
++    case MI_VSYNC: menuLine(out, size, "VSync", onOff(app.vsync)); break;
++    case MI_FAST: snprintf(v, sizeof(v), T("%dx (hold %s)"), app.fastSpeed, fastKeyName()); menuLine(out, size, "Fast forward", v); break;
++    case MI_GHOST: menuLine(out, size, "Ghost car", onOff(app.ghost)); break;
++    case MI_BEST: menuLine(out, size, "Your best times", app.gameId != TG_GAME_TOPGEAR ? "Top Gear only" : app.wideOk ? onOff(app.bestTimes) : "not with --original"); break;
++    case MI_FUEL: menuLine(out, size, "Infinite fuel", app.wideOk ? onOff(app.infiniteFuel) : "not with --original"); break;
++    case MI_AUTOSAVE: menuLine(out, size, "Auto-save", onOff(app.autoSave)); break;
++    case MI_COLOUR: menuLine(out, size, "Colours", app.tvColour ? "as on a TV" : "exact"); break;
++    case MI_RUMBLE: menuLine(out, size, "Rumble", onOff(app.rumble)); break;
++    case MI_MUSIC: menuLine(out, size, "Keep music whole", app.keepMusicOk ? onOff(app.keepMusic) : "Top Gear 2 only"); break;
++    case MI_ANALOG: menuLine(out, size, "Analog steering", app.wideOk ? onOff(app.analogSteer) : "not with --original"); break;
++    case MI_WHEEL: menuLine(out, size, "Racing wheel", app.wheelOn ? (app.wheel ? "on (experimental)" : "on, none found") : "off (experimental)"); break;
++    case MI_WHEELSET: snprintf(out, size, "%s", T("Racing wheel set-up...")); break;
++    case MI_SWAP: snprintf(v, sizeof(v), T("P1: %s"), app.pads[0] ? SDL_GetGamepadName(app.pads[0]) : T("none")); menuLine(out, size, "Swap gamepads", v); break;
++    case MI_KEYS: snprintf(out, size, "%s", T("Player 1 keys...")); break;
++    case MI_KEYS2: snprintf(out, size, "%s", T("Player 2 keys...")); break;
++    case MI_PADS: snprintf(out, size, "%s", T("Gamepad controls...")); break;
++    case MI_RESET: snprintf(out, size, "%s", T("Reset the game")); break;
++    case MI_QUIT: snprintf(out, size, "%s", T("Quit")); break;
+   }
+ }
+ 
+@@ -1214,50 +1243,44 @@ static int wheelActButton(TgWheelAction act) {
+ }
+ 
+ static void axisText(int axis, int dir, char* out, size_t size) {
+-  if(axis < 0) snprintf(out, size, "none");
+-  else snprintf(out, size, "axis %d%s", axis, dir > 0 ? " +" : dir < 0 ? " -" : "");
++  if(axis < 0) snprintf(out, size, "%s", T("none"));
++  else snprintf(out, size, T("axis %d%s"), axis, dir > 0 ? " +" : dir < 0 ? " -" : "");
+ }
+ 
+ static void wheelItemText(int i, char* out, size_t size) {
+   const TgWheelConfig* c = &app.wheelCfg;
+   TgWheelInput in;
+   readWheel(&in);
+-  char a[32];
++  char a[32], v[96];
+   bool learning = menu.learn == i;
+   switch(i) {
+-    case WI_NAME: snprintf(out, size, "Wheel: %s", app.wheel ? SDL_GetJoystickName(app.wheel) : app.wheelOn ? "none found" : "turn the racing wheel on first"); break;
+-    case WI_STEER: {
+-      float st = tg_wheel_steer(c, &in);
++    case WI_NAME: snprintf(out, size, T("Wheel: %s"), app.wheel ? SDL_GetJoystickName(app.wheel) : T(app.wheelOn ? "none found" : "turn the racing wheel on first")); break;
++    case WI_STEER:
+       axisText(c->steer_axis, c->steer_dir, a, sizeof a);
+-      if(learning) snprintf(out, size, "Steering           turn the wheel right (Esc: cancel)");
+-      else snprintf(out, size, "Steering           %-10s %+4d%%", a, (int) SDL_lroundf(st * 100));
++      snprintf(v, sizeof v, "%-10s %+4d%%", a, (int) SDL_lroundf(tg_wheel_steer(c, &in) * 100));
++      menuLine(out, size, "Steering", learning ? "turn the wheel right (Esc: cancel)" : v);
+       break;
+-    }
+     case WI_GAS: case WI_BRAKE: {
+       bool gas = i == WI_GAS;
+       int axis = gas ? c->gas_axis : c->brake_axis, dir = gas ? c->gas_dir : c->brake_dir;
+-      float t = tg_wheel_pedal(c, &app.wheelState, &in, axis, dir);
+       axisText(axis, dir, a, sizeof a);
+-      if(learning) snprintf(out, size, "%s floor the pedal (Esc: cancel)", gas ? "Gas pedal         " : "Brake pedal       ");
+-      else snprintf(out, size, "%s %-10s %3d%%", gas ? "Gas pedal         " : "Brake pedal       ", a, (int) SDL_lroundf(t * 100));
++      snprintf(v, sizeof v, "%-10s %3d%%", a, (int) SDL_lroundf(tg_wheel_pedal(c, &app.wheelState, &in, axis, dir) * 100));
++      menuLine(out, size, gas ? "Gas pedal" : "Brake pedal", learning ? "floor the pedal (Esc: cancel)" : v);
+       break;
+     }
+-    case WI_FULL: snprintf(out, size, "  Full lock at     %d%% of the turn", c->steer_full); break;
+-    case WI_DEAD: snprintf(out, size, "  Dead zone        %d%%", c->steer_dead); break;
+-    case WI_POINT: snprintf(out, size, "  Pedals press at  %d%%", c->pedal_point); break;
+-    case WI_SPRING: snprintf(out, size, "  Centring spring  %d%%%s", c->spring, app.wheel && !app.wheelHaptic ? " (no force feedback)" : ""); break;
++    case WI_FULL: snprintf(v, sizeof v, T("%d%% of the turn"), c->steer_full); menuLine(out, size, "  Full lock at", v); break;
++    case WI_DEAD: snprintf(v, sizeof v, "%d%%", c->steer_dead); menuLine(out, size, "  Dead zone", v); break;
++    case WI_POINT: snprintf(v, sizeof v, "%d%%", c->pedal_point); menuLine(out, size, "  Pedals press at", v); break;
++    case WI_SPRING: snprintf(v, sizeof v, "%d%%%s", c->spring, app.wheel && !app.wheelHaptic ? T(" (no force feedback)") : ""); menuLine(out, size, "  Centring spring", v); break;
+     case WI_UP: case WI_DOWN: case WI_NITRO: {
+-      TgWheelAction act = i == WI_UP ? TG_WHEEL_ACT_SHIFT_UP : i == WI_DOWN ? TG_WHEEL_ACT_SHIFT_DOWN : TG_WHEEL_ACT_NITRO;
+-      const char* name = i == WI_UP ? (app.gameId == TG_GAME_TOPGEAR3000 ? "Next item         " : "Shift up          ")
+-                       : i == WI_DOWN ? (app.gameId == TG_GAME_TOPGEAR3000 ? "Previous item     " : "Shift down        ")
+-                       : (app.gameId == TG_GAME_TOPGEAR3000 ? "Fire / use item   " : "Nitro             ");
+-      int b = wheelActButton(act);
+-      if(learning) snprintf(out, size, "%s press a wheel button (Esc: cancel)", name);
+-      else if(b < 0) snprintf(out, size, "%s none", name);
+-      else snprintf(out, size, "%s button %d%s", name, b, in.button[b] ? "  (pressed)" : "");
++      bool tg3 = app.gameId == TG_GAME_TOPGEAR3000;
++      const char* name = i == WI_UP ? (tg3 ? "Next item" : "Shift up") : i == WI_DOWN ? (tg3 ? "Previous item" : "Shift down") : tg3 ? "Fire / use item" : "Nitro";
++      int b = wheelActButton(i == WI_UP ? TG_WHEEL_ACT_SHIFT_UP : i == WI_DOWN ? TG_WHEEL_ACT_SHIFT_DOWN : TG_WHEEL_ACT_NITRO);
++      if(b >= 0) snprintf(v, sizeof v, T("button %d%s"), b, in.button[b] ? T("  (pressed)") : "");
++      menuLine(out, size, name, learning ? "press a wheel button (Esc: cancel)" : b < 0 ? "none" : v);
+       break;
+     }
+-    case WI_BACK: snprintf(out, size, "Back"); break;
++    case WI_BACK: snprintf(out, size, "%s", T("Back")); break;
+   }
+ }
+ 
+@@ -1504,7 +1527,7 @@ static void drawMenu(void) {
+   float x = SDL_max(8.0f, (w - 50 * 8) / 2), y = SDL_max(8.0f, (h - lines * 12) / 2);
+   const char* title = menu.page == 4 ? "RACING WHEEL (EXPERIMENTAL)" : menu.page == 0 ? "OPTIONS" : menu.page == 1 ? "PLAYER 1 KEYS" : menu.page == 3 ? "PLAYER 2 KEYS" : "GAMEPAD CONTROLS (BOTH PADS)";
+   SDL_SetRenderDrawColor(app.renderer, 255, 210, 80, 255);
+-  SDL_RenderDebugText(app.renderer, x, y, title);
++  tg_debug_text(app.renderer, x, y, T(title));
+   y += 20;
+   for(int i = 0; i < menuCount(); i++) {
+     char text[160];
+@@ -1513,23 +1536,23 @@ static void drawMenu(void) {
+     } else if(menu.page == 4) {
+       wheelItemText(i, text, sizeof(text));
+     } else if(i == BUTTON_COUNT) {
+-      snprintf(text, sizeof(text), "Back");
++      snprintf(text, sizeof(text), "%s", T("Back"));
+     } else {
+       char names[96];
+       bindingNames(i, menu.page == 2, menu.page == 3 ? 2 : 1, names, sizeof(names));
+-      snprintf(text, sizeof(text), "%-7s %s", kButtonNames[i], menu.binding == i ? (menu.page != 2 ? "press a key (Esc: cancel)" : "press a button") : names);
++      snprintf(text, sizeof(text), "%-*s %s", app.lang == LANG_EN ? 7 : 9, T(kButtonNames[i]), menu.binding == i ? T(menu.page != 2 ? "press a key (Esc: cancel)" : "press a button") : names);
+     }
+     bool sel = i == menu.sel;
+     SDL_SetRenderDrawColor(app.renderer, sel ? 255 : 200, sel ? 255 : 200, sel ? 255 : 200, 255);
+     SDL_RenderDebugText(app.renderer, x, y, sel ? ">" : " ");
+-    SDL_RenderDebugText(app.renderer, x + 16, y, text);
++    tg_debug_text(app.renderer, x + 16, y, text);
+     y += 12;
+   }
+   y += 8;
+   SDL_SetRenderDrawColor(app.renderer, 150, 150, 150, 255);
+-  SDL_RenderDebugText(app.renderer, x, y, menu.page == 0 ? "Up/Down choose, Enter or Left/Right change, Tab closes"
+-                                          : menu.page == 4 ? "Enter: learn it, Left/Right: change, Esc: back"
+-                                                           : "Enter: change, Esc: back");
++  tg_debug_text(app.renderer, x, y, T(menu.page == 0 ? "Up/Down choose, Enter or Left/Right change, Tab closes"
++                                      : menu.page == 4 ? "Enter: learn it, Left/Right: change, Esc: back"
++                                                       : "Enter: change, Esc: back"));
+   SDL_SetRenderDrawBlendMode(app.renderer, SDL_BLENDMODE_NONE);
+   SDL_SetRenderScale(app.renderer, 1, 1);
+ }
+@@ -1562,6 +1585,7 @@ int main(int argc, char** argv) {
+     tg_data_path(app.progressPath, sizeof(app.progressPath), "progress.txt");
+     tg_data_path(app.password2Path, sizeof(app.password2Path), "password2.txt");
+     loadSettings();
++    loadLanguage();
+     loadProgress();
+     loadPassword2();
+   }
