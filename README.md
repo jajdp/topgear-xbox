@@ -15,8 +15,8 @@ with one or two players. *Top Gear 3000* shows 60 too, but its races move 30 tim
 
 **An Xbox Series X and an Xbox Series S**, both in Developer Mode, driving them from a computer: the launcher, races of the three games
 with one and with two players, the whole first country of *Top Gear*, the whole first system of *Top Gear 3000*, what gets saved, the options,
-fast forward, and going out to Home and coming back. **Nobody has played it there with a real controller yet.** What was tested and what was
-not is in [how this was verified](docs/HOW-IT-WORKS.md#how-this-was-verified).
+fast forward, and going out to Home and coming back. **The three have been played with a controller too, on the Series S: they go well, and the
+controller rumbles.** What was tested and what was not is in [how this was verified](docs/HOW-IT-WORKS.md#how-this-was-verified).
 
 If you play it, [say how it went here](https://github.com/jajdp/topgear-xbox/issues).
 

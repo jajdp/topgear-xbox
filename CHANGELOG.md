@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 — 2026-12-31
+
+*Top Gear*, *Top Gear 2* and *Top Gear 3000* have been played with a controller, on a Series S. They go well, and the controller rumbles. The
+README and `docs/HOW-IT-WORKS.md` say so now. The recipe, the patches and the package are the same as in 1.1.0.
+
 ## 1.1.0 — 2026-12-31
 
 *Top Gear 3000*, which 1.0.0 had not tried on a console, runs on both: its whole first system, and a race with two players.

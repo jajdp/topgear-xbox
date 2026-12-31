@@ -180,8 +180,11 @@ The winner of that first country, and of that first system, is a program: it rac
 every press. The password of *Top Gear 2* was seen with one of its author's tests, which gets to the end of a country without running its four
 races. The game saves nothing while it repeats a recorded game, so the saves of the first two were seen with a test build that does.
 
+**With a controller**, one person has played the three on the Series S: they go well, and the controller rumbles.
+
 **The sound** was recorded in three races on the Series X: not one cut.
 
 **Tried only on a PC**, of *Top Gear 3000*: **1 PLAYER SPLIT**, **VS MODE** and the ghost car.
 
-**Not tried:** a real controller, the rumble, and in *Top Gear 3000*, changing weapon and the eleven systems after the first.
+**Not confirmed yet:** getting to the end of one of them, leaving the console asleep with the game open and, in *Top Gear 3000*, changing weapon
+and the eleven systems after the first.

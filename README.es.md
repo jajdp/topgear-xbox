@@ -15,8 +15,8 @@ ancha y con uno o dos jugadores. *Top Gear 3000* también enseña 60, pero sus c
 
 **En una Xbox Series X y en una Xbox Series S**, las dos en modo desarrollador, manejándolas desde un ordenador: el lanzador, carreras de
 los tres juegos con uno y con dos jugadores, el primer país de *Top Gear* entero, el primer sistema de *Top Gear 3000* entero, lo que se
-guarda, las opciones, el avance rápido, y salir a la pantalla de inicio y volver. **Allí todavía no lo ha jugado nadie con un mando de
-verdad.** Lo que está probado y lo que no, en [cómo se verificó](docs/HOW-IT-WORKS.es.md#cómo-se-verificó).
+guarda, las opciones, el avance rápido, y salir a la pantalla de inicio y volver. **Los tres se han jugado también con un mando, en la
+Series S: van bien, y el mando vibra.** Lo que está probado y lo que no, en [cómo se verificó](docs/HOW-IT-WORKS.es.md#cómo-se-verificó).
 
 Si lo juegas, [di aquí cómo te ha ido](https://github.com/jajdp/topgear-xbox/issues).
 

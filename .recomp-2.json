@@ -12,7 +12,7 @@
     "size": 1048576
   },
   "project": "Top Gear PC for Xbox (UWP port)",
-  "status": "in-progress",
+  "status": "playable",
   "targets": [
     "Xbox Series"
   ],
@@ -39,8 +39,7 @@
     }
   ],
   "help": [
-    "Play it with a controller and report how far it gets",
-    "Check the controller's rumble"
+    "Play it to the end and report how it went"
   ],
   "tags": [
     "xbox",
@@ -51,5 +50,5 @@
     "60fps",
     "1080p"
   ],
-  "notes": "This is a port: the PC game is Top Gear PC, by thebradshaw, and it has Top Gear, Top Gear 2 and Top Gear 3000. This repository has what the Xbox needs, as a recipe to build it, with no executables. On Series X and Series S it runs at 60 FPS at 1080p, in widescreen. It was driven from a computer, with simulated controllers: races with one and with two players, and the password, which is already filled in on coming back. Still to do: play it with a real controller and check the rumble."
+  "notes": "This is a port: the PC game is Top Gear PC, by thebradshaw, and it has Top Gear, Top Gear 2 and Top Gear 3000. This repository has what the Xbox needs, as a recipe to build it, with no executables. On Series X and Series S it runs at 60 FPS at 1080p, in widescreen. It was driven from a computer, with simulated controllers: races with one and with two players, and the password, which is already filled in on coming back. On a Series S it has been played with a controller: it goes well, and it rumbles. Still to do: play it to the end."
 }

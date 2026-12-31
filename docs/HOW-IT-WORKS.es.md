@@ -179,8 +179,11 @@ El ganador de ese primer país, y de ese primer sistema, es un programa: corrió
 pulsación. La contraseña de *Top Gear 2* se vio con una de las pruebas de su autor, que llega al final de un país sin correr sus cuatro carreras.
 El juego no guarda nada mientras repite una partida, así que los guardados de los dos primeros se vieron con una compilación de prueba que sí lo hace.
 
+**Con un mando**, una persona ha jugado los tres en la Series S: van bien, y el mando vibra.
+
 **El sonido** se grabó en tres carreras en la Series X: ni un corte.
 
 **Probado solo en un PC**, de *Top Gear 3000*: **1 PLAYER SPLIT**, **VS MODE** y el coche fantasma.
 
-**Sin probar:** un mando de verdad, la vibración y, en *Top Gear 3000*, cambiar de arma y los once sistemas que van después del primero.
+**Sin confirmar todavía:** llegar al final de alguno, dejar la consola en reposo con el juego abierto y, en *Top Gear 3000*, cambiar de arma y los
+once sistemas que van después del primero.
